@@ -9,5 +9,6 @@
     "test": "node --test test/*.test.mjs",
     "demo": "node example/demo.mjs",
     "run": "node src/cli.mjs"
-  }
+  },
+  "license": "MIT"
 }
