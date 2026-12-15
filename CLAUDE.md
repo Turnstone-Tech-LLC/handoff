@@ -1,1 +1,1 @@
-Read AGENTS.md for the runner protocol and trust boundaries. Stop before human decisions.
+Read AGENTS.md for the Handoff protocol and trust boundaries. Stop before human decisions.

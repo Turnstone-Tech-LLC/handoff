@@ -1,41 +1,64 @@
-# Using the runner with a coding agent
+# Running Handoff
 
-Use this as a template, not a daemon. There is no vendor SDK. A human or trusted orchestration process owns the CLI and supplies each role only the context it needs. Never sign a decision for the reviewer.
+Use a small, trusted UTF-8 folder. Keep dependencies, credentials, Git metadata, the controller, checks and run records outside the editable tree. Start with the owner's request. Agree on a floor, the reviewer roster and any required reproduction before dispatch. Never sign a decision on someone else's behalf.
 
-## First local run
+## A manual run
 
-From the runner root, use a fresh directory. The following initializes a second, manual version of the demo. Stop if the directory already exists.
+From the project root, in a fresh shell, run the following once. The example uses the supplied To-Do app. Set REVIEW_PUBLIC_KEY to a trusted Ed25519 public key **before init** only for signed mode.
 
 ```sh
 set -e
-R=.runs/manual
 mkdir -p .runs
-mkdir "$R"
+R=$(mktemp -d .runs/manual-XXXXXX)
 cp -R example/todo "$R/base"
 cp -R example/todo "$R/work"
-echo '{"title":"Fix Active","intent":"Hide completed tasks in Active only","minimum":"full"}' > "$R/task.json"
-node src/cli.mjs init "$R" "$R/task.json"
+echo '{"title":"Fix Active","intent":"Completed tasks should disappear from Active.","minimum":"full","regression":true,"reviewers":["Behavior"]}' > "$R/task.json"
+node src/cli.mjs init "$R" "$R/task.json" example/adapter.mjs
 node src/cli.mjs next "$R"
 ```
 
-For each agent stage, pipe one JSON object to **node src/cli.mjs record "$R" ROLE**. Query next after each transition. Stop on unexpected output. State is persisted between calls. A crash may leave a .lock file; a human should confirm no writer is active before removing it.
+A trusted operator owns the CLI. Follow the returned stage. For agent stages pipe a JSON object into `node src/cli.mjs record "$R" ROLE`. Query next after each step. Supply a fresh context per role. Use one response per reviewer and preserve every objection.
 
-| Role | Example input or command |
+| Stage | Operator action |
 | --- | --- |
-| plan | {"level":"full","criteria":"All has three; Active has two","note":"Reproduce on base first"} |
-| skeptic | {"accept":true,"note":"Also consider focus when a row disappears"} |
-| build | Edit work/list.js to filter completed items only in Active, then submit {"note":"Filter at display time","cause":"Ignored active flag","focus":"Focus after removal"} |
-| verify | node src/cli.mjs verify "$R" example/adapter.mjs |
-| review | {"candidate":"REPLACE_WITH_ID_FROM_NEXT","note":"Inspect focus","votes":[{"name":"Behavior","accept":true,"why":"Both counts match"}]} |
-| eval | {"fit":"too-light","gap":"Focus movement","next":"Add a keyboard scenario","note":"Counts alone do not test focus"} |
-| human / blocked / approved / rejected | Stop and report the paths to review.html and eval.json. |
+| plan | Collect note, criteria and level. Levels are none, test-only, light and full. |
+| skeptic | Collect note and boolean accept. Check scope and criteria. If actual risk rose, inspect the proposed diff as well. |
+| build | Let the implementer change only work/. Collect note, cause and focus. Give it the latest failed checks or objections on retry. |
+| verify | Run `node src/cli.mjs verify "$R" example/adapter.mjs`. |
+| review | Give each reviewer the original request, criteria, evidence and diff or answer. Submit note, exact candidate from next, latest.attempt as attempt for an answer, and votes, each with name, boolean accept and why. |
+| eval | Collect note, fit (appropriate, too-light, too-heavy or unknown), gap and next. Identify wasted work, uncertainty and a future test. |
+| human | Stop. Give the reviewer review.html and eval.json. |
+| blocked, rejected, approved | Stop. Keep the record. Start fresh after correcting a blocked run. |
 
-Supply optional numeric tokens only if measured. Use fresh contexts for different reviewers. Give them the original request, diff and evidence, not the author's conclusions. Record dissent verbatim. Do not invent votes or mark an unrun check successful. Return failed checks to the builder. If the adapter throws, stop and report the error; it isn't a failed product assertion.
+Optional tokens must be measured. A first plan with an effective tier of none skips skepticism. Rejected plans and change attempts each have a limit of three. A strict majority advances to evaluation. Signed acceptance with dissent requires an explicit override.
 
-## Adapt to a project
+## Automated dispatch
 
-Ask the owner which small folder, checks and risk floors to use. Copy the trusted adapter outside work. Implement synchronous minimum(changedPaths), build(files), test(model), smoke(model), regression(model). Probes must return {ok:boolean,detail:string}; optional view uses the demo's {title,filter,items:[{title,done}]} shape. Prefer one immutable build result shared across independent probes. Make regression narrow enough that an unrelated error cannot count as reproducing the issue. Keep test definitions out of the agent-editable candidate. Create a fixture that should fail and demonstrate the chosen gate catches it. Have a human review policy changes.
+After init, run `node src/cli.mjs drive "$R" example/adapter.mjs /path/to/transport.mjs`. Export `invoke(context, workDirectory)` from a trusted local module. It returns one flat object or a promise. The context includes request, role, name, format and stage-specific inputs. A reviewer returns only accept and why. Handoff binds the response to the pending candidate and reviewer slot. [The launcher](example/launch.mjs) wraps [a transport factory](benchmark/agent.mjs). For a compatible authenticated CLI set AGENT_CLI and AGENT_MODEL, then use example/launch.mjs as the last argument. Check permissions and usage limits before running it. See [driver tests](test/drive.test.mjs) for a local fixture.
 
-## Independent review prompt
+Launch a fresh process per call. Put time and permission limits in your transport. Allow writes only at build. Do not grant access to sibling state, reviewer keys, operator commands or unrelated files. Tools and filesystem permissions depend on your host. A local read-only flag alone does not enforce confidentiality. For stronger boundaries use isolated copies or containers. Names identify slots, not authenticated individuals.
 
-Review the controller and demo read-only. Trace a stale candidate, a split vote, a false-positive regression and an adapter crash. Where does the UI imply more certainty than the evidence warrants? Identify the smallest fix and one test per finding, citing files. Separate release blockers from optional polish. Do not publish, sign, modify files or use private source material.
+## Adapt the checks
+
+Replace the single-file adapter with synchronous functions. Handoff pins that file's digest at intake. Pin imported dependencies and the runtime separately. Keep policy and probes under operator control.
+
+- minimum(changedPaths) returns a floor. Non-Markdown changes require at least test-only. A raised tier goes back to skepticism before probes.
+- build(files) returns a cloneable tree of plain data. One frozen result per content ID feeds the probes within a verification pass. Use existing project commands and capture their results. Keep outputs outside work/.
+- test(model, task), smoke(model, task) and acceptance(model, task) return {ok, detail}. regression(model, task) must return {ok:false, reproduced:true, detail} for the precise original symptom and {ok:true, detail} for the corrected candidate. A crash is never evidence of reproduction.
+- Use allowAnswer with minimum none for a response without a file change. Set regression true only for a known bug. Set reviewers explicitly for repeatable panels. Test the policy against a deliberately incorrect candidate.
+
+## Recovery and optional signatures
+
+Use `node src/cli.mjs refresh "$R"` to regenerate projections from run.json. A crash can leave .lock. Confirm the writer stopped before removing it. Never edit a failed record to make it pass. Start a new run for changed inputs or policy.
+
+A reviewer keeps the private key outside the workspace. With OpenSSL 3, generate an Ed25519 key in a private directory and distribute only its public half. Set REVIEW_PUBLIC_KEY at intake and decision time. On the trusted reviewer machine, inspect the diff, evidence and challenge before signing. For example, to reject a pending signed-mode run:
+
+```sh
+reason='Check keyboard focus first'
+node src/cli.mjs challenge "$R" reject "$reason" > "$KEYDIR/request"
+cat "$KEYDIR/request"
+openssl pkeyutl -sign -rawin -inkey "$KEYDIR/reviewer.pem" -in "$KEYDIR/request" -out "$KEYDIR/signature"
+node src/cli.mjs decide "$R" reject "$reason" "$KEYDIR/signature"
+```
+
+Signatures bind key possession, run record, candidate, action and reason. Trust the operator and protect state separately. Compare content again before release. Snapshot IDs omit permissions, empty directories, runtime and dependencies. The report includes raw diffs and role responses. Keep real runs private.
