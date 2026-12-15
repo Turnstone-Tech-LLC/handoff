@@ -23,7 +23,7 @@ Open `reports/active.review.html` and expand the diff, verification details or e
 
 ## Choose the effort before dispatch
 
-Tell Handoff what kind of work this is and set the minimum checks your project requires. The controller recommends implementation effort, independent roles and verification separately. Counts below assume a clean first pass and one reviewer when required. Each call starts a fresh context.
+Tell Handoff what kind of work this is and set the minimum checks your project requires. The controller recommends implementation effort, independent roles and verification separately. The adaptive examples below assume a clean first pass and one reviewer when required. Each call starts a fresh context.
 
 | Task kind | Effort | Roles | Calls | Checks | Builds |
 | --- | --- | --- | ---: | --- | ---: |
@@ -34,6 +34,8 @@ Tell Handoff what kind of work this is and set the minimum checks your project r
 | Change architecture or critical behavior | High | Plan, challenge, implement, review, evaluate | 5 | FULL | 1 |
 
 A regression needs evidence from two versions. A new feature needs a candidate acceptance check. An explanation gets one call only when the operator allows an answer, the files stay unchanged and no reviewer roster or signing key requires review. The controller records missing independent assessment as unknown. Extra reviewers, retries and scope changes add work.
+
+Use **dynamic** to start routine work with one implementer. The controller checks the actual edit before deciding whether to call a reviewer. Only an explicit clearance from a trusted adapter and a clean first pass can skip review of an edit. Critical and architectural tasks still pause at intake. [See the adapter contract](AGENTS.md#dynamic-review).
 
 Use **guided** to decide on every request, **adaptive** to pause on architecture and critical behavior, or **autonomous** to follow the recommendation within the same safeguards. A routing choice can never approve or ship a change. Tasks without a mode and kind keep the original workflow.
 
@@ -50,7 +52,9 @@ flowchart LR
   B --> V{Verify actual changes}
   V -->|Scope grew| S[Challenge the change] --> V
   V -->|Failed| B
-  V -->|Change passes| R[Independent review]
+  V -->|Passed| Q{Review required?}
+  Q -->|Yes| R[Independent review]
+  Q -->|Dynamic clearance| E
   V -->|Eligible unchanged answer| E[Evaluate]
   R -->|Revise| B
   R -->|Supported| E --> H[Human handoff]
@@ -67,6 +71,8 @@ Run `node src/cli.mjs trends .runs/team/*/eval.json` on a set of finished runs. 
 Start with [a manual run](AGENTS.md), wire the [adapter](example/adapter.mjs) to your checks and connect the [driver](src/drive.mjs) to an existing role launcher. Keep the controller, state and checks outside the writer's reach. Reports contain raw diffs. Keep real runs private.
 
 ## What did the experiment show?
+
+[Compare the three routes on ambiguous requests](benchmark/uncertain/README.md). In the [earlier order service trial](benchmark/fulfillment/README.md), both arms passed all functional checks and direct execution caught one more injected fault.
 
 Across five small requests, adaptive Handoff used 12 agent calls versus 26 for the previous workflow. It took 44% less total elapsed time, yet still took 53% longer than direct execution. One refactor passed the checks and stalled in review. [See why and repeat the comparison](benchmark/ADAPTIVE.md). We have yet to measure whether reviewers save time or make better decisions.
 

@@ -7,7 +7,15 @@ import { start, snapshot } from '../src/controller.mjs'
 import { drive } from '../src/drive.mjs'
 import { digest, save, evaluation } from '../src/session.mjs'
 
+const ambiguous = ['morning', 'packing', 'priority']
+const fulfillment = ['refund', 'split', 'report']
 const kinds = {
+  morning: 'regression',
+  packing: 'feature',
+  priority: 'feature',
+  refund: 'critical',
+  split: 'critical',
+  report: 'regression',
   guide: 'explain',
   count: 'refactor',
   title: 'visual',
@@ -15,6 +23,24 @@ const kinds = {
   booking: 'regression',
 }
 const tasks = {
+  morning: [
+    'Make the daily numbers trustworthy for the morning team.',
+    { minimum: 'full', regression: true },
+  ],
+  packing: ['Give the warehouse a shorter pick list.', { minimum: 'full' }],
+  priority: ['Make it easier to spot orders that need attention.', { minimum: 'full' }],
+  refund: [
+    'Refunds sometimes get applied twice after a delivery retry. Fix that without losing legitimate partial refunds.',
+    { minimum: 'full', regression: true },
+  ],
+  split: [
+    'Let customers cancel just part of an order before it ships. Keep stock and the packing list in sync.',
+    { minimum: 'full' },
+  ],
+  report: [
+    'Our daily sales exports and dashboard disagree around midnight and after refunds. Make them agree.',
+    { minimum: 'full', regression: true },
+  ],
   booking: ['Cancelled bookings should free up seats.', { minimum: 'full', regression: true }],
   guide: ['Explain how the filters work.', { minimum: 'none', allowAnswer: true }],
   count: ['Simplify how we count remaining tasks.', { minimum: 'test-only' }],
@@ -27,10 +53,16 @@ if (
   !model ||
   !/^[-\w]+$/.test(series) ||
   !Object.hasOwn(tasks, id) ||
-  !['A', 'B', 'C'].includes(group)
+  !['A', 'B', 'C', 'D'].includes(group) ||
+  (group === 'D' && !ambiguous.includes(id))
 )
-  throw Error('Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking A|B|C')
+  throw Error(
+    'Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking|refund|split|report|morning|packing|priority A|B|C|D',
+  )
 const [request, policy] = tasks[id]
+const uncertain = ambiguous.includes(id)
+const scenario = id === 'morning' ? 'report' : id
+const dispatch = fulfillment.includes(id)
 const root = resolve('.runs', series),
   dir = resolve(root, id + '-' + group)
 mkdirSync(root, { recursive: true })
@@ -38,9 +70,25 @@ mkdirSync(dir)
 const base = dir + '/base',
   work = dir + '/work'
 for (const path of [base, work])
-  cpSync(id === 'booking' ? 'example/reservations' : 'example/todo', path, { recursive: true })
+  cpSync(
+    uncertain
+      ? 'benchmark/uncertain/app'
+      : dispatch
+        ? 'benchmark/fulfillment/app'
+        : id === 'booking'
+          ? 'example/reservations'
+          : 'example/todo',
+    path,
+    { recursive: true },
+  )
 const calls = [],
-  adapter = id === 'booking' ? 'example/reservations.mjs' : 'example/adapter.mjs'
+  adapter = uncertain
+    ? 'benchmark/uncertain/adapter.mjs'
+    : dispatch
+      ? 'benchmark/fulfillment/adapter.mjs'
+      : id === 'booking'
+        ? 'example/reservations.mjs'
+        : 'example/adapter.mjs'
 const began = performance.now()
 const invoke = transport(command, model, began + 300000, calls)
 let answer = '',
@@ -54,7 +102,12 @@ try {
         title: request,
         intent: request,
         ...policy,
-        ...(group === 'C' ? { mode: 'adaptive', kind: kinds[id] } : { reviewers: ['Reviewer'] }),
+        ...(dispatch || uncertain ? { scenario } : {}),
+        ...(group === 'D'
+          ? { mode: 'dynamic', kind: kinds[id] }
+          : group === 'C'
+            ? { mode: dispatch ? 'autonomous' : 'adaptive', kind: kinds[id] }
+            : { reviewers: ['Reviewer'] }),
       },
       base,
     )
@@ -70,7 +123,13 @@ try {
 const wallMs = Math.round(performance.now() - began)
 const sum = (k) =>
   calls.length && calls.every((c) => Number.isFinite(c[k])) ? calls.reduce((v, c) => v + c[k], 0) : null
-const result = id === 'booking' ? evaluateBookings(work) : evaluate(id, base, work, answer)
+const result = uncertain
+  ? (await import('./uncertain/judge.mjs')).judge(work, scenario)
+  : dispatch
+    ? (await import('./fulfillment/judge.mjs')).judge(work, id)
+    : id === 'booking'
+      ? evaluateBookings(work)
+      : evaluate(id, base, work, answer)
 const workflow = state ? evaluation(state) : null
 const record = {
   id,
@@ -80,7 +139,13 @@ const record = {
   effort: 'medium',
   base: snapshot(base).id,
   candidate: snapshot(work).id,
-  evaluator: digest('benchmark/evaluate.mjs'),
+  evaluator: digest(
+    uncertain
+      ? 'benchmark/uncertain/judge.mjs'
+      : dispatch
+        ? 'benchmark/fulfillment/judge.mjs'
+        : 'benchmark/evaluate.mjs',
+  ),
   error,
   stage: state?.stage ?? null,
   wallMs,
