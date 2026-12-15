@@ -23,6 +23,41 @@ const stageNames = {
   rejected: 'Rejected',
 }
 
+function blockedSummary(latest, gate, failure, noBuild) {
+  let title = 'Run stopped before approval'
+  let next = 'Resolve the blocker and start a new run.'
+  if (noBuild && ['plan', 'skeptic'].includes(latest?.stage)) {
+    title = 'Stopped before implementation'
+    next = 'Correct the plan or its required fields and start a new run.'
+  } else if (gate.error === 'empty change' || gate.reason?.startsWith('No change submitted')) {
+    title = 'No change submitted'
+    next = 'Submit the requested edit in a new run or explain what prevents it.'
+  } else if (latest?.stage === 'review' && latest.votes?.length && !latest.error && failure) {
+    title = 'Review blocked the proposal'
+    next = 'Address the objections below and submit a revised proposal in a new run.'
+  } else if (gate.error || gate.raised) {
+    title = 'Verification incomplete'
+    next = 'Resolve the interruption and repeat verification in a new run.'
+  } else if (gate.pass === false) {
+    title = 'Verification failed'
+    next = 'Revise the proposal and repeat verification in a new run.'
+  }
+  const evidence = gate.evidence ?? []
+  const result = gate.pass && evidence.length
+    ? 'Checks met expectations. '
+    : gate.error && evidence.length
+      ? 'Only partial results are available. '
+      : noBuild && !evidence.length
+        ? 'No candidate or workflow checks recorded. '
+        : ''
+  return `<aside class="blocked" aria-label="Run blocked">
+    <h2>${title}</h2>
+    <p>${result}This run is closed and cannot be approved.</p>
+    ${paragraph('Reason', failure)}
+    ${paragraph('Next', next)}
+  </aside>`
+}
+
 function verdict(gate, decision) {
   if (decision.signature) return paragraph(`Signed ${decision.action}.`, decision.reason)
   if (!gate.pass) return ''
@@ -108,14 +143,14 @@ function checkResult(e) {
   </li>`
 }
 
-function verification(gate, images, base) {
+function verification(gate, images, base, blocked) {
   const checks = gate.evidence ?? []
   if (!checks.length) {
     if (gate.pass) return ''
     const state = gate.error
       ? 'Verification interrupted.'
       : gate.raised
-        ? `Risk increased to ${h(gate.level)}. Checks pending.`
+        ? `Risk increased to ${h(gate.level)}. ${blocked ? 'Checks did not run.' : 'Checks pending.'}`
         : gate.pass === false
           ? 'No checks ran.'
           : 'No checks recorded.'
@@ -136,7 +171,7 @@ function verification(gate, images, base) {
       return preview(x, images[before ? 0 : 1], before)
     })
     .join('')}</div>
-  <details${gate.pass === false ? ' open' : ''}><summary>Verification <small>${checks.filter((x) => x.pass).length} of ${checks.length} met expectations</small></summary>
+  <details${gate.pass === false || gate.error ? ' open' : ''}><summary>Verification${gate.error ? ' interrupted · partial results' : ''} <small>${checks.filter((x) => x.pass).length} of ${checks.length} met expectations</small></summary>
     <ul>${checks.map(checkResult).join('')}</ul>
   </details>`
 }
@@ -309,6 +344,7 @@ export function render(s, images = [], focusResults = []) {
           ? 'The proposal did not receive a majority.'
           : '')
   const stage = latest?.error ? 'blocked' : s.stage
+  const blocked = stage === 'blocked'
   const intent = task.intent !== task.title ? task.intent : ''
   const criteria = [task.intent, task.title].includes(plan.criteria) ? '' : plan.criteria
   const diff = gate.answer ? '' : (gate.diff ?? (gate.candidate ? s.diff : ''))
@@ -322,16 +358,16 @@ export function render(s, images = [], focusResults = []) {
   return page(
     task,
     `${status}
-    ${verdict(gate, decision)}
+    ${blocked ? blockedSummary(latest, gate, failure, start < 0) : verdict(gate, decision)}
     ${s.selection ? `<small>First pass · ${h(s.selection.effort)} effort · ${count(s.selection.calls, 'call')} planned${s.calls?.length ? ' · ' + count(s.calls.length, 'call') + ' recorded' : ''}</small>` : ''}
-    ${attention({ focus: build.focus, ev, votes, dissent, failure, stage, focusResults, pinned: task.reviewerKey, answer: gate.answer })}
-    ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : 'What changed'}</h2>` : ''}
+    ${attention({ focus: build.focus, ev, votes, dissent, failure: blocked ? '' : failure, stage, focusResults, pinned: task.reviewerKey, answer: gate.answer })}
+    ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : gate.pass ? 'What changed' : 'Implementation notes'}</h2>` : ''}
     ${paragraph('Intent', intent)}
     ${criteria ? `<details><summary>Acceptance criteria</summary><p>${h(criteria)}</p></details>` : ''}
     ${paragraph('Cause', build.cause)}
-    ${build.note && (gate.answer || build.note !== task.title) ? `<p class="note">${gate.answer ? '' : '<b>Change</b> '}${h(build.note)}</p>` : ''}
+    ${build.note && (gate.answer || build.note !== task.title) ? `<p class="note">${gate.answer || !gate.pass ? '' : '<b>Change</b> '}${h(build.note)}</p>` : ''}
     ${focusResults.length === 2 ? '<p><b>Browser check</b> Completing and reopening a task updated the candidate list.</p>' : ''}
-    ${verification(gate, images, s.base)}
+    ${verification(gate, images, s.base, blocked)}
     ${changes(diff)}
     ${
       votes.length
@@ -381,6 +417,8 @@ p{margin:7px 0;color:#38465a;max-width:78ch}
 p b{color:var(--ink);margin-right:.25em}
 .note{white-space:pre-wrap}
 aside{margin:22px 0;padding:20px 24px;background:var(--tint);border-radius:14px}
+.blocked{background:#fff3ed;border-left:4px solid var(--warn)}
+.blocked h2{color:var(--warn)}
 aside h2{margin:5px 0 12px;font-size:clamp(21px,3vw,26px)}
 aside>:first-child{margin-top:0}
 aside>:last-child{margin-bottom:0}
