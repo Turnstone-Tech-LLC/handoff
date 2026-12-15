@@ -1,49 +1,218 @@
 import {metrics} from './controller.mjs'
-const h=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-function preview(e,image){
- if(image&&/^[A-Za-z0-9+/=]+$/.test(image))return `<div class="well"><small>${e.expected?'After':'Before'} · ${h(e.source.slice(0,8))}</small><img style="display:block;width:100%;margin-top:12px" alt="Active list" src="data:image/png;base64,${image}"></div>`
 
- const v=e.view
- if(!v?.items)return ''
- return `<div class="well"><small>${e.expected?'After':'Before'} · ${h(e.source.slice(0,8))}</small>
- <article><strong>${h(v.title)}</strong><span class="pill">${h(v.filter)}</span>
- ${v.items.map(t=>`<div class="row ${t.done?'done':''}">${t.done?'✓':'○'}　${h(t.title)}</div>`).join('')}</article></div>`
+const h = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
+  .replaceAll('>','&gt;').replaceAll('"','&quot;')
+const short = id => h(id?.slice(0,12))
+const paragraph = (label,text) => text ? `<p><b>${h(label)}</b> ${h(text)}</p>` : ''
+const stageNames = {
+  plan:'Planning', skeptic:'Checking the plan', build:'Change requested',
+  verify:'Awaiting verification', review:'Awaiting recommendations', eval:'Awaiting evaluation',
+  human:'Awaiting human review', blocked:'Blocked', approved:'Approved', rejected:'Rejected'
 }
-export function render(s,images=[]){
- const last=k=>s.events.findLast(e=>e.stage===k)??{}
- const m=metrics(s),build=last('build'),gate=last('verify'),votes=last('review').votes??[],ev=last('eval'),decision=last('human')
- const dissent=votes.filter(v=>!v.accept), evidence=gate.evidence??[]
- return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
- <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
- <title>${h(s.task.title)} · Handoff</title><style>
- *{box-sizing:border-box}body{margin:0 auto;max-width:948px;padding:0 5% 60px;color:#202627;font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
- header,footer,summary,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
- header{padding:24px 0;border-bottom:1px solid #e2e6e7;font-size:14px}b{font-weight:620}
- h1{font-size:clamp(31px,5vw,47px);letter-spacing:-.047em;line-height:1.09;margin:34px 0 14px}p{margin:6px 0 14px;color:#535c62}
- h2{font-size:20px;letter-spacing:-.025em;margin:26px 0 10px}
- small,footer{font-size:13px;color:#59646c} .pill{background:#e3f2ee;border-radius:20px;padding:4px 11px;color:#145d52;font-size:13px}
- .callout{padding:18px 21px;background:#fff6e6;border-left:3px solid #b67818;margin:20px 0;border-radius:4px 13px 13px 4px}
- .callout p{margin:4px 0;color:#684815}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr));gap:14px}
- .well{background:#f1f4f6;padding:14px 18px 18px;border-radius:18px}article{margin-top:10px;background:white;padding:18px;border-radius:12px;box-shadow:0 3px 10px #1725370a}strong{letter-spacing:-.04em;font-size:22px}article span{float:right}
- .row{border-top:1px solid #edf0f2;padding:9px 0;margin-top:6px}.done{text-decoration:line-through;color:#747d82}
- nav{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:19px 0;color:#67757b;font-size:13px}
- nav a{background:#eaf4f1;color:#155349;border-radius:7px;padding:6px 9px;text-decoration:none}nav a.fail{background:#fff1dd;color:#804300}
- details{border-top:1px solid #e0e5e6;padding:14px 0;overflow-wrap:anywhere}summary{cursor:pointer;font-weight:580;justify-content:flex-start}summary:before{content:'＋';color:#56616b}details[open]>summary:before{content:'−'}summary small{margin-left:auto;font-weight:400}
- pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,monospace;background:#f6f8fa;padding:15px;border-radius:10px}.add{color:#0b6348;background:#d6f3e6}.del{color:#933732;background:#ffe7e3}footer{margin-top:22px}
- </style><header><b>Turnstone　/　Review</b><span>${s.task.demo?'Scripted demo · ':''}${h(gate.level??s.level)}　<span class="pill">${s.stage==='human'?'Awaiting human review':h(s.stage)}</span></span></header>
- <h1>${h(s.task.title)}</h1><p>${h(s.task.intent)}</p>
- <small>${h(s.candidate?.slice(0,12))}　·　${m.ms} ms elapsed　·　${m.builds} builds　·　${m.checks} checks　·　${m.retries} retries</small>
- ${build.focus?`<div class="callout"><b>${h(build.focus)}</b>${dissent.map(v=>`<p>${votes.length-dissent.length} of ${votes.length} support the change. ${h(v.name)} disagreed: ${h(v.why)}</p>`).join('')}</div>`:''}
- ${build.cause?`<h2>What changed</h2><p>${h(build.cause)} ${h(build.note)}</p>`:''}
- <div class="grid">${evidence.filter(x=>x.key==='regression'||gate.level==='light').map((x,i)=>preview(x,images[i])).join('')}</div>
- ${images.length?'<small>Chromium screenshots · supplemental, outside signed record</small>':evidence.some(x=>x.view)?'<small>Rendered check data · not browser screenshots</small>':''}
- <h2>Execution</h2><nav>${s.events.map((e,i)=>`<a class="${e.pass===false||e.accept===false?'fail':''}" href="#step${i}">${h(e.stage)}</a> →`).join(' ')} ${h(s.stage)}</nav>
- <details><summary>Verification <small>${evidence.length?evidence.filter(e=>e.pass).length+' / '+evidence.length+' met expectations':'No checks recorded'}</small></summary>
- ${evidence.map(x=>`<div class="row"><b>${h(x.key)} · ${x.observed?'pass':'fail'}${!x.expected?' (failure expected on base)':''}</b><br>${h(x.detail)}<br><small>Source ${h(x.source.slice(0,12))} · Evidence ${h(x.ref.slice(0,12))}</small></div>`).join('')}</details>
- <details><summary>Code changes</summary><pre>${(s.diff??'').split('\n').map(l=>`<span class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${h(l)}</span>`).join('\n')}</pre></details>
- <details><summary>Agent recommendations <small>${votes.length} votes</small></summary>${votes.map(v=>`<p><b>${h(v.name)} · ${v.accept?'support':'object'}</b>　${h(v.why)}</p>`).join('')}</details>
- <details open><summary>Evaluation <small>${h(ev.fit)}</small></summary><p>${h(ev.note)} ${h(ev.next)}</p><small>Tokens: ${m.tokens??'unknown'}</small></details>
- <details open><summary>Human decision</summary><p>${decision.action?h(decision.action)+' · '+h(decision.reason):'No signed decision recorded.'}</p></details>
- <h2>Run history</h2>${s.events.map((e,i)=>`<details id="step${i}"><summary>${h(e.stage)} <small>${e.ms} ms</small></summary><pre>${h(JSON.stringify(e,null,2))}</pre></details>`).join('')}
- <footer>Handoff by Turnstone <span>Snapshot at generation · no release action</span></footer></html>`
+
+function verdict(gate, decision) {
+  if (decision.signature) return paragraph(`Signed ${decision.action}.`,decision.reason)
+  if (!gate.pass) return ''
+  const checks = gate.evidence ?? []
+  if (!checks.length) return '<p>No checks required at this level.</p>'
+  const reproduced = checks.some(e=>e.key==='regression' && !e.expected && e.pass)
+  return `<p>${checks.length} ${checks.length===1?'check met':'checks met'} expectations${reproduced?' · Bug reproduced on the original':''}</p>`
 }
+
+function attention({focus,ev,votes,dissent,failure}) {
+  if (!focus && !ev.fit && !votes.length && !failure) return ''
+  return `<aside aria-label="Review focus">
+    ${failure ? `<p class="failure">${h(failure)}</p>` : ''}
+    ${focus ? `<h2>${h(focus)}</h2>` : ''}
+    ${ev.fit ? paragraph(`Coverage · ${ev.fit.replace('-', ' ')}.`,ev.gap) : ''}
+    ${votes.length ? `<p>${votes.length-dissent.length} of ${votes.length} in favor. ${dissent.map(v=>`<b>${h(v.name)} disagreed.</b> ${h(v.why)}`).join(' ')}</p>` : ''}
+    ${paragraph('Next',ev.next)}
+  </aside>`
+}
+
+function preview(e,image,base) {
+  const v = e.view
+  const screenshot = image && /^[A-Za-z0-9+/=]+$/.test(image)
+  if (!screenshot && !Array.isArray(v?.items)) return ''
+  const label = base ? 'Before' : 'After'
+  const content = screenshot
+    ? `<img alt="${label} · ${h(v?.filter)}. ${h(e.detail)}" src="data:image/png;base64,${image}">`
+    : `<article><div class="spread"><b>${h(v.title)}</b><span>${h(v.filter)}</span></div>
+      ${v.items.map(t=>`<div class="row">${t.done ? '✓ <s>'+h(t.title)+'</s>' : '○ '+h(t.title)}</div>`).join('')}</article>`
+  return `<figure><figcaption><b>${label}</b> ${short(e.source)}</figcaption>
+    ${content}
+    <small>${screenshot ? 'Chromium screenshot · supplemental, outside signed record' : 'Reconstructed from check data · not a screenshot'}</small>
+  </figure>`
+}
+
+function checkResult(e) {
+  const result = value => value ? 'pass' : 'fail'
+  const reproduction = e.expected ? '' : e.pass ? 'Bug reproduced' : 'Bug not reproduced'
+  return `<li>
+    <b class="${e.pass ? '' : 'failure'}">${h(e.key)} · ${e.expected ? 'candidate' : 'base'}${reproduction ? ' · '+reproduction : ''}${e.pass ? '' : ' · mismatch'}</b>
+    <p>${h(e.detail)}</p>
+    <small>Expected ${result(e.expected)}, observed ${result(e.observed)} · Source ${short(e.source)} · Evidence ${short(e.ref)}</small>
+  </li>`
+}
+
+function verification(gate,images,base) {
+  const checks = gate.evidence ?? []
+  if (!checks.length) {
+    if (gate.pass) return ''
+    const state = gate.error ? 'Verification interrupted.' : gate.raised ? `Risk increased to ${h(gate.level)}. Checks pending.`
+      : gate.pass===false ? 'No checks ran.' : 'No checks recorded.'
+    return `<p>${state}</p>`
+  }
+  const views = checks.filter(x=>x.key==='regression' || (gate.level==='light' && Array.isArray(x.view?.items)))
+  return `<div class="views">${views.map(x=>{
+    const before = x.source===base
+    return preview(x,images[before ? 0 : 1],before)
+  }).join('')}</div>
+  <details${gate.pass===false?' open':''}><summary>Verification <small>${checks.filter(x=>x.pass).length} of ${checks.length} met expectations</small></summary>
+    <ul>${checks.map(checkResult).join('')}</ul>
+  </details>`
+}
+
+function changes(diff) {
+  if (!diff) return ''
+  const lines = diff.split('\n').map(l=>`<span class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${h(l)}</span>`)
+  return `<details><summary>Code changes</summary><pre class="diff" tabindex="0" aria-label="Source diff">${lines.join('\n')}</pre></details>`
+}
+
+function history(s) {
+  const m = metrics(s)
+  const outcome = e => {
+    if (e.error) return 'error'
+    if (e.raised) return 'higher risk'
+    if (e.pass===false || e.accept===false) return 'failed'
+    if (e.votes && e.votes.filter(v=>v.accept).length <= e.votes.length/2) return 'no majority'
+    return ''
+  }
+  return `<section id="history">
+    <h2>Run history</h2>
+    <nav aria-label="Execution path">${s.events.map((e,i)=>{
+      const issue = outcome(e)
+      return `<a class="${issue?'failure':''}" href="#step${i}">${h(e.stage)}${issue?' · '+issue:''}</a> →`
+    }).join(' ')} <b>${h(s.stage)}</b></nav>
+    <details><summary>Run totals and identifiers</summary>
+      <p>${h(m.ms??'unknown')} ms elapsed including waits · ${h(m.builds??'unknown')} builds · ${h(m.checks??'unknown')} checks · ${h(m.retries??'unknown')} retries · Tokens: ${h(m.tokens??'unknown')}</p>
+      <small>Run ${h(s.id)}<br>Base ${h(s.base)}<br>Candidate ${h(s.candidate??'unavailable')}
+      <br>Task minimum ${h(s.task.minimum)} · Planned ${h(s.level??'unknown')}
+      ${s.task.reviewerKey?'<br>Reviewer fingerprint '+h(s.task.reviewerKey):''}</small>
+    </details>
+    ${s.events.map((e,i)=>`<details id="step${i}">
+      <summary>${i+1}. ${h(e.stage)} ${e.attempt ? ' · attempt '+h(e.attempt) : ''} <small>${h(outcome(e))} ${h(e.ms??'unknown')} ms</small></summary>
+      <pre>${h(JSON.stringify(e,null,2))}</pre>
+    </details>`).join('')}
+  </section>`
+}
+
+export function render(s,images=[]) {
+  // A new proposal invalidates all prior verification, recommendations and evaluation.
+  const start = s.events.findLastIndex(e=>e.stage==='build')
+  const attempt = start<0 ? [] : s.events.slice(start)
+  const last = stage => attempt.findLast(e=>e.stage===stage) ?? {}
+  const build = last('build'), gate = last('verify'), ev = last('eval'), decision = last('human')
+  const votes = last('review').votes ?? [], dissent = votes.filter(v=>!v.accept)
+  const plan = s.events.findLast(e=>e.stage==='plan') ?? {}
+  const {task} = s
+  const latest = s.events.at(-1)
+  const failure = latest?.error || gate.reason || (gate.pass===false ? 'Verification failed. Inspect the mismatched checks below.'
+    : latest?.accept===false ? latest.note
+    : votes.length && dissent.length>=votes.length/2 ? 'The proposal did not receive a majority.' : '')
+  const stage = latest?.error ? 'blocked' : s.stage
+  const intent = task.intent!==task.title ? task.intent : ''
+  const criteria = [task.intent,task.title].includes(plan.criteria) ? '' : plan.criteria
+  const diff = gate.answer ? '' : gate.diff ?? (gate.candidate ? s.diff : '')
+  return `<!doctype html>
+  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+  <title>${h(task.title)} · Handoff</title><style>${css}</style></head>
+  <body><header class="spread"><b>Handoff</b><small>${task.demo?'Scripted demo · ':''}Read-only snapshot</small></header>
+  <main>
+    <div class="spread status"><b class="${['blocked','rejected'].includes(stage)?'failure':''}">${h(stageNames[stage]??stage)}</b>
+      <small>Verification · ${h(gate.level??s.level??task.minimum)}${gate.candidate ? ' · '+short(gate.candidate):''}</small>
+    </div>
+    <h1>${h(task.title)}</h1>
+    ${verdict(gate,decision)}
+    ${attention({focus:build.focus,ev,votes,dissent,failure})}
+    ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : 'What changed'}</h2>` : ''}
+    ${paragraph('Intent',intent)}
+    ${paragraph('Criteria',criteria)}
+    ${paragraph('Cause',build.cause)}
+    ${build.note && (gate.answer || build.note!==task.title) ? `<p class="note">${h(build.note)}</p>` : ''}
+    ${verification(gate,images,s.base)}
+    ${changes(diff)}
+    ${votes.length ? `<details><summary>Agent recommendations</summary>
+      ${votes.map(v=>paragraph(`${v.name} · ${v.accept?'support':'object'}`,v.why)).join('')}
+    </details>` : ''}
+    ${ev.fit ? `<details><summary>Evaluation <small>${h(ev.fit)}</small></summary><p>${h(ev.note)}</p></details>` : ''}
+    <details><summary>Human decision <small>${decision.signature?'Signed '+h(decision.action):'Unsigned'}</small></summary>
+      ${decision.signature?paragraph('Reason',decision.reason):'<p>No signed decision recorded.</p>'}
+      <p>${task.reviewerKey?'Reviewer key pinned.':'Handoff only. No reviewer key was pinned.'} ${dissent.length ? 'Dissent requires explicit override or rejection.' : ''} This snapshot cannot sign or release changes.</p>
+    </details>
+    ${history(s)}
+  </main>
+  <footer class="spread">Handoff by Turnstone <a href="#">Back to top</a></footer></body></html>`
+}
+
+const css = `
+*{box-sizing:border-box}
+:root{--ink:#192336;--muted:#515d70;--blue:#254f93;--line:#dbe1e9;--tint:#eff4fb;--warn:#962e18}
+body{color:var(--ink);background:#fff;margin:auto;width:min(90%,860px);padding-bottom:36px;
+  font:16px/1.52 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;overflow-wrap:anywhere}
+.spread,summary,nav{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap}
+.spread{justify-content:space-between}
+header{padding:20px 0;border-bottom:1px solid var(--line);letter-spacing:-.03em;font-size:20px}
+small,footer{font-size:14px;letter-spacing:normal;color:var(--muted);font-weight:400}
+.status{margin-top:30px;color:var(--blue)}
+h1,h2{line-height:1.14;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px);margin:8px 0 12px}
+h2{font-size:24px;margin:30px 0 12px}
+b,summary{font-weight:620}
+p{margin:7px 0;color:#38465a;max-width:78ch}
+p b{color:var(--ink);margin-right:.25em}
+.note{white-space:pre-wrap}
+aside{margin:22px 0;padding:20px 24px;background:var(--tint);border-radius:14px}
+aside h2{margin:0 0 12px;font-size:clamp(21px,3vw,26px)}
+aside>:first-child{margin-top:0}
+aside>:last-child{margin-bottom:0}
+.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
+.views:not(:empty){margin:22px 0}
+figure{margin:0;min-width:0}
+figcaption{color:var(--muted);font-size:14px}
+figcaption b{color:var(--ink);margin-right:.5em;font-size:16px}
+img,article{display:block;width:100%;margin:8px 0;border-radius:12px}
+article{padding:14px 20px;background:#f4f6f9}
+article .spread{font-size:21px;letter-spacing:-.025em;margin-bottom:8px}
+article span{font-size:14px;color:var(--blue);letter-spacing:normal}
+.row{border-top:1px solid var(--line);padding:9px 0}
+s{color:var(--muted)}
+details{border-top:1px solid var(--line);scroll-margin-top:18px}
+details[open]{padding-bottom:14px}
+summary{padding:13px 0;cursor:pointer;min-height:48px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:before{content:'';width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}
+details[open]>summary:before{transform:rotate(135deg)}
+summary small{margin-left:auto;text-align:right}
+summary:hover{color:var(--blue)}
+ul{list-style:none;padding:0;margin:0}
+li{margin:10px 0 16px}
+li p{margin:2px 0}
+pre{white-space:pre-wrap;font:13px/1.65 ui-monospace,Menlo,monospace;margin:0;background:#f6f8fb;padding:14px}
+.diff{white-space:pre;overflow:auto;max-height:70vh;tab-size:4}
+.add{color:#14563c;background:#ddf4e9}
+.del{color:#813321;background:#ffe8e3}
+nav{gap:0 6px;color:var(--muted);margin:4px 0 14px}
+a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--blue);text-underline-offset:4px}
+.failure{color:var(--warn);font-weight:620}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+:target>summary{background:var(--tint);box-shadow:inset 3px 0 var(--blue);padding-left:12px}
+footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:520px){
+  header{padding:14px 0}.status{margin-top:20px}
+  aside{padding:16px}.spread small,summary small{font-size:13px}
+  summary{gap:3px 8px}summary small{max-width:100%}
+}
+@media print{footer,nav{display:none}aside,figure,li{break-inside:avoid}.diff{white-space:pre-wrap;max-height:none}}
+`
