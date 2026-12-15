@@ -52,11 +52,13 @@ A build here evaluates the small list module. Each probe shares a frozen result 
 
 Start with [one manual run](AGENTS.md). Pick a small source folder and wire [the adapter](example/adapter.mjs) to your existing checks. Use the CLI one step at a time or connect [the driver](src/drive.mjs) to your own role launcher. Keep expensive checks proportional to the change.
 
+For a routine task with settled criteria, [supply them at intake](AGENTS.md#short-path-for-routine-work). A clean explanation can take two calls, one to answer and one to review. A code change still goes through verification.
+
 The default endpoint is a review, with no recorded approval. Teams that need signed decisions can pin a reviewer key at intake. Handoff never merges or deploys. It assumes trusted local code and protected state. Run directories include raw diffs and may contain sensitive information.
 
-## What did the pilot show?
+## What did the experiment show?
 
-Direct execution was faster overall. Handoff blocked two of four tasks and identified missing transition evidence on a third. See [the live pilot and its limits](benchmark/README.md) for the paired results, costs, failures and reproduction steps. The scripted demo tests workflow mechanics. Neither exercise measures what a human actually understood.
+Direct execution was faster in 8 of 8 pairs. Handoff took 4.18× the summed elapsed time on these small requests. It reached human handoff in 5 of 8 runs. A review record can expose risks, but we have yet to measure whether it saves people time. See [all 24 live executions and their limitations](benchmark/README.md).
 
 ## License
 

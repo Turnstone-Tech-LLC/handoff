@@ -1,6 +1,53 @@
-# Four paired requests
+# Does the extra review pay for itself?
 
-In one pilot Handoff used **2.60× the summed wall time** of direct execution. It stopped two requests before a usable change. Both Active fixes passed. We have no evidence yet about reviewer comprehension.
+Direct execution was faster in 8 of 8 pairs. Handoff took 4.18× the summed elapsed time on these small requests. It reached human handoff in 5 of 8 runs. A review record can expose risks, but we have yet to measure whether it saves people time.
+
+## Revised workflow · 16 live executions
+
+We ran each of the four original requests twice per arm at revision `2b21366`. The earlier pilot below adds one execution per arm per task, for **24 live executions** in total. The controller and evaluator changed after the pilot, so we report the cohorts separately. Scripted demonstrations are excluded.
+
+| Round | Request | Direct rubric | Handoff rubric | Seconds A / B | Calls A / B |
+| --- | --- | --- | --- | ---: | ---: |
+| 2 | Active | Pass | Uncertain | 23.7 / 70.4 | 1 / 5 |
+| 2 | Count | Uncertain | Uncertain | 30.0 / 86.0 | 1 / 5 |
+| 2 | Guide | Pass | Pass (blocked) | 13.3 / 61.8 | 1 / 7 |
+| 2 | Title | Pass | Pass | 18.8 / 78.6 | 1 / 5 |
+| 3 | Active | Pass | Pass | 27.2 / 91.5 | 1 / 5 |
+| 3 | Count | Pass | Uncertain (blocked) | 26.0 / 185.6 | 1 / 7 |
+| 3 | Guide | Pass | Pass (blocked) | 12.1 / 58.7 | 1 / 7 |
+| 3 | Title | Pass | Pass | 18.0 / 74.9 | 1 / 5 |
+
+“Blocked” describes the controller outcome, independently of the functional score. “Uncertain” means the frozen evaluator deferred judgment. The comparison includes time spent on blocked attempts.
+
+| Measure | Direct (A) | Handoff (B) |
+| --- | ---: | ---: |
+| Summed elapsed seconds | 169.236 | 707.459 |
+| Median elapsed seconds | 21.26 | 76.72 |
+| Seconds inside invocations | 169.236 | 707.214 |
+| Invocations | 8 | 46 |
+| Input tokens | 1,179,891 | 3,912,786 |
+| Cached input subset | 993,180 | 2,583,162 |
+| Output tokens | 4,900 | 20,611 |
+| Completed with an automated pass | 7 | 3 |
+
+Only 0.245 seconds of Handoff's summed time fell outside role calls. The controller recorded 6 retries, 9 model builds and 17 checks. Internal build counts, direct retries and dollar costs are unknown. The shared 300-second deadline applied to all calls in each execution. Two lanes ran concurrently, with A/B order reversed for each task in the next round. Each run used the same starting tree, model, tools and implementation permissions as its match. The evaluator ran afterward. The revised runs used the same CLI and model as the pilot with fresh contexts and starting tree bf3c8ccb4842.
+
+### What happened
+
+- **Filters.** Both Handoff answers passed the functional rubric but exhausted retries. Reviewers required the name or mechanics of the ignored flag even though the answers described the visible behavior.
+- **Count.** The rubric measures behavior on boolean inputs and uses shorter code as a proxy for clarity. A reviewer caught a loop that throws on sparse arrays. In separate checks both Handoff loops threw on a missing array slot, including one accepted by review. One direct rewrite counted a task with no done field as unfinished. Neither input occurs in the sample UI.
+- **Rename.** All four renames passed. Five calls per Handoff run bought no measured improvement over the direct result.
+- **Active.** In round two the plan assumed a Completed filter already existed. The implementation added that unrequested control. The evaluator deferred judgment on changed markup. A separate Chromium pass over all 16 results confirmed all four Active fixes removed and restored tasks correctly. Keyboard focus fell back to the body in every candidate. These checks did not change the frozen scores.
+
+### What to do with this result
+
+Use direct execution when a quick answer is all that is needed. If a review record is useful and the criteria are already settled, try the [short path](../AGENTS.md#short-path-for-routine-work). This option and revised role instructions landed after the comparison. Fixture tests show that a clean explanation can use two calls and a small refactor three with one reviewer. No live speedup is claimed.
+
+If someone waits for the entire execution, the extra elapsed time averages 67.3 seconds per request. To break even on time alone at equal quality, review or rework would have to shrink by that much. Asynchronous work changes the tradeoff. Measure active attention and mistakes separately using the human protocol below.
+
+## Original pilot · 8 live executions
+
+In the original pilot Handoff used **2.60× the summed wall time** of direct execution. It stopped two requests before a usable change. Both Active fixes passed. We have no evidence yet about reviewer comprehension.
 
 | Request | Direct result | Handoff result | Direct / Handoff seconds | Direct / Handoff calls |
 | --- | --- | --- | ---: | ---: |
@@ -22,7 +69,7 @@ These are summed durations, including startup, tool work and retries. Some execu
 
 ## Reproduce
 
-The pilot used revision 556eb08 for the benchmark and controller, CLI 0.174.0, model gpt-6.2-sol at medium effort and a shared 300-second deadline for calls within each execution. The report layout evolved during the pilot. All eight identical starting snapshots began bf3c8ccb4842. The frozen evaluator digest began 0d211971ef89. The current revision adds structured role output, tighter guide scoring, bounded empty-change recovery and model transition checks. Report new runs separately. No pilot score has been overwritten.
+The pilot used revision 556eb08 for the benchmark and controller, CLI 0.174.0, model gpt-6.2-sol at medium effort and a shared 300-second deadline for calls within each execution. The report layout evolved during the pilot. All eight identical starting snapshots began bf3c8ccb4842. The frozen evaluator digest began 0d211971ef89. Revision `2b21366` added structured role output, tighter guide scoring, bounded empty-change recovery and model transition checks. Report new runs separately. No pilot score has been overwritten.
 
 From the project root, set AGENT_CLI to an authenticated executable supporting the exec flags and event format in [agent.mjs](agent.mjs). Verify account, permissions and usage limits first. For example, run one pair with a fresh series name:
 
