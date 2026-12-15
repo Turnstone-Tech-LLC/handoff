@@ -98,3 +98,138 @@ test('structured transport requires text criteria and typed reviewer votes', asy
   assert.equal(responseSchema('review').properties.accept.type, 'boolean')
   assert.equal(responseSchema('review').additionalProperties, false)
 })
+
+test('preset explanation uses only an implementer and an independent reviewer', async (t) => {
+  const { dir } = fixture(t)
+  const state = start(
+    {
+      title: 'Guide',
+      intent: 'Explain',
+      presetCriteria: 'Explain the filters',
+      minimum: 'none',
+      allowAnswer: true,
+    },
+    dir + '/base',
+  )
+  state.adapter = digest(adapter)
+  const calls = []
+  await drive(state, dir, adapter, (c) => {
+    calls.push(c.role)
+    assert.equal(c.criteria, 'Explain the filters')
+    return c.role === 'build'
+      ? { note: 'Both views show all tasks.' }
+      : { accept: true, why: 'Matches the fixture' }
+  })
+  assert.deepEqual(calls, ['build', 'review'])
+  assert.equal(state.stage, 'human')
+  assert.equal(state.events[0].source, 'intake')
+  assert.equal(state.events.at(-1).source, 'controller')
+  assert.equal(state.events.at(-1).fit, 'unknown')
+  assert.equal(state.events.at(-1).action, undefined)
+})
+test('preset cannot bypass higher risk, retries, or dissent', async (t) => {
+  const task = {
+    title: 'Guide',
+    intent: 'Explain',
+    presetCriteria: 'Current behavior',
+    minimum: 'none',
+    allowAnswer: true,
+  }
+  for (const mode of ['risk', 'retry', 'dissent']) {
+    const { dir } = fixture(t)
+    assert.throws(() => start({ ...task, minimum: 'light' }, dir + '/base'), /low risk/)
+    const state = start({ ...task, reviewers: mode === 'dissent' ? ['A', 'B', 'C'] : ['A'] }, dir + '/base')
+    state.adapter = digest(adapter)
+    const roles = []
+    await drive(state, dir, adapter, (c, work) => {
+      roles.push(c.role)
+      if (c.role === 'build') {
+        if (mode === 'risk') writeFileSync(work + '/list.js', readFileSync(work + '/list.js', 'utf8') + '\n')
+        return { note: 'Answer ' + state.attempts }
+      }
+      if (c.role === 'skeptic') return { accept: true, note: 'Check scope' }
+      if (c.role === 'review')
+        return { accept: c.name !== 'C' && !(mode === 'retry' && state.attempts === 1), why: 'Evidence' }
+      if (c.role === 'eval') return { fit: 'unknown', gap: 'Keyboard', note: 'Follow up', next: 'Check' }
+      throw Error('unexpected role')
+    })
+    assert.equal(state.stage, 'human')
+    assert(roles.includes('eval'))
+    if (mode === 'risk') assert(roles.includes('skeptic'))
+  }
+})
+
+test('replanning preserves the original requirements and forces a full evaluation', async (t) => {
+  const { dir } = fixture(t)
+  const state = start(
+    { title: 'Count', intent: 'Simplify', minimum: 'test-only', presetCriteria: 'Preserve the counter.' },
+    dir + '/base',
+  )
+  state.adapter = digest(adapter)
+  const calls = []
+  await drive(state, dir, adapter, (c, work) => {
+    calls.push(c.role)
+    if (c.role === 'plan') {
+      assert.equal(c.intakeCriteria, 'Preserve the counter.')
+      return { note: 'More cases', criteria: 'Check empty input.', level: 'test-only' }
+    }
+    if (c.role === 'skeptic') return { accept: state.plans > 1, note: 'Add empty case.' }
+    assert.match(c.criteria, /Preserve the counter.*Check empty input/s)
+    if (c.role === 'build') {
+      writeFileSync(
+        work + '/list.js',
+        readFileSync(work + '/list.js', 'utf8').replace('item.done === false', '!item.done'),
+      )
+      return { note: 'Simplify', cause: 'Boolean flag', focus: 'Contract' }
+    }
+    if (c.role === 'review') return { accept: true, why: 'Verified' }
+    if (c.role === 'eval') return { fit: 'unknown', gap: 'Scope', note: 'Replanned', next: 'Review' }
+  })
+  assert.deepEqual(calls, ['skeptic', 'plan', 'skeptic', 'build', 'review', 'eval'])
+  assert.equal(state.stage, 'human')
+})
+
+test('a stored task field alone cannot opt an older run into a shorter evaluation', async (t) => {
+  const { dir, state } = fixture(t)
+  state.task = { ...state.task, presetCriteria: 'Unrelated legacy text' }
+  let evaluated = false
+  await drive(state, dir, adapter, (c) => {
+    if (c.role === 'plan') return plan
+    if (c.role === 'build') return { note: 'All tasks.' }
+    if (c.role === 'review') return { accept: true, why: 'Matches' }
+    evaluated = true
+    return { fit: 'unknown', gap: 'Legacy', note: 'Full path', next: 'Review' }
+  })
+  assert(evaluated)
+  assert.equal(state.stage, 'human')
+})
+
+test('preset refactor keeps the skeptic and runs the verification floor', async (t) => {
+  const { dir } = fixture(t)
+  const state = start(
+    { title: 'Count', intent: 'Simplify', minimum: 'test-only', presetCriteria: 'Count unfinished tasks.' },
+    dir + '/base',
+  )
+  state.adapter = digest(adapter)
+  const roles = []
+  await drive(state, dir, adapter, (c, work) => {
+    roles.push(c.role)
+    if (c.role === 'skeptic') return { accept: true, note: 'Scope checked' }
+    if (c.role === 'build') {
+      writeFileSync(
+        work + '/list.js',
+        readFileSync(work + '/list.js', 'utf8').replace('item.done === false', '!item.done'),
+      )
+      return { note: 'Simplified', cause: 'Boolean', focus: 'Input' }
+    }
+    if (c.role === 'review') {
+      assert.equal(c.evidence.length, 1)
+      assert.equal(c.evidence[0].pass, true)
+      return { accept: true, why: 'Count holds' }
+    }
+    throw Error('unexpected role')
+  })
+  assert.deepEqual(roles, ['skeptic', 'build', 'review'])
+  assert.equal(state.stage, 'human')
+  assert.equal(state.events.at(-1).source, 'controller')
+})

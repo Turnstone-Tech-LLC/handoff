@@ -61,11 +61,15 @@ export function start(task, base) {
   for (const flag of ['regression', 'allowAnswer']) {
     if (flag in task) assert.equal(typeof task[flag], 'boolean')
   }
+  if ('presetCriteria' in task) {
+    required(task.presetCriteria)
+    assert(['none', 'test-only'].includes(task.minimum) && !task.regression, 'preset requires low risk')
+  }
   if (task.allowAnswer) assert(task.minimum === 'none' && !task.regression, 'answer requires none')
   if ('expectedLabel' in task) required(task.expectedLabel)
   if ('reviewerKey' in task) assert.match(task.reviewerKey, /^[a-f0-9]{64}$/)
   const reviewers = 'reviewers' in task ? roster(task.reviewers) : undefined
-  return {
+  const state = {
     id: randomUUID(),
     task: immutable(task),
     reviewers,
@@ -76,6 +80,16 @@ export function start(task, base) {
     attempts: 0,
     started: Date.now(),
   }
+  if (task.presetCriteria) {
+    record(state, 'plan', {
+      level: task.minimum,
+      criteria: task.presetCriteria,
+      note: 'Criteria supplied at intake.',
+      tokens: 0,
+    })
+    state.events[0].source = 'intake'
+  }
+  return state
 }
 function move(s, to, data) {
   const now = Date.now()
@@ -112,7 +126,10 @@ export function record(s, role, d) {
       s.plans++
       move(s, s.level === 'none' && s.plans === 1 ? 'build' : 'skeptic', {
         ...event,
-        criteria: d.criteria,
+        criteria:
+          s.events[0]?.source === 'intake' && !d.criteria.includes(s.task.presetCriteria)
+            ? s.task.presetCriteria + '\n' + d.criteria
+            : d.criteria,
         recommended: d.level,
         effective: s.level,
       })
@@ -150,6 +167,24 @@ export function record(s, role, d) {
         votes,
         candidate: s.candidate,
       })
+      // A clean preset run needs a record of what ran, without guessing whether the tier was sufficient.
+      if (
+        s.stage === 'eval' &&
+        s.events[0]?.source === 'intake' &&
+        s.events[0].criteria === s.task.presetCriteria &&
+        s.plans === 1 &&
+        s.attempts === 1 &&
+        votes.every((v) => v.accept) &&
+        s.events.at(-2).level === s.task.minimum
+      ) {
+        move(s, 'human', {
+          source: 'controller',
+          fit: 'unknown',
+          note: 'Reviewers unanimously supported the proposal on the first attempt. No separate evaluator ran.',
+          gap: 'Verification fit was not independently assessed.',
+          next: 'Review the result against the supplied criteria.',
+        })
+      }
       break
     case 'eval':
       assert(['appropriate', 'too-light', 'too-heavy', 'unknown'].includes(d.fit))

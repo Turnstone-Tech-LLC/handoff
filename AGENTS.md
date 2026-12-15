@@ -62,3 +62,20 @@ node src/cli.mjs decide "$R" reject "$reason" "$KEYDIR/signature"
 ```
 
 Signatures bind key possession, run record, candidate, action and reason. Trust the operator and protect state separately. Compare content again before release. Snapshot IDs omit permissions, empty directories, runtime and dependencies. The report includes raw diffs and role responses. Keep real runs private.
+
+## Short path for routine work
+
+When the operator already knows the acceptance criteria, include `presetCriteria` at intake. For example:
+
+```json
+{
+  "title": "Explain the filters",
+  "intent": "Explain how the filters work.",
+  "minimum": "none",
+  "allowAnswer": true,
+  "presetCriteria": "Explain the current behavior of All and Active, including the known defect.",
+  "reviewers": ["Behavior"]
+}
+```
+
+This records an intake plan without a planner call. NONE goes straight to implementation. TEST-ONLY still asks a skeptic. A unanimous first attempt at the original tier gets a controller-generated evaluation with fit marked unknown. The independent review and human handoff remain. Replanning, escalation, dissent or retries retain separate evaluation. LIGHT, FULL and regression tasks cannot use this preset. Choose the normal path when the scope is uncertain.

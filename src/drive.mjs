@@ -25,7 +25,12 @@ export async function drive(s, dir, adapter, invoke) {
         const plan = s.events.findLast((e) => e.stage === 'plan')
         const context = { request: s.task.intent, role, format: format[role] }
         if (role !== 'plan') context.criteria = plan.criteria
-        if (role === 'plan' && last) context.objection = last.note
+        if (role === 'plan') {
+          context.minimum = s.task.regression ? 'full' : s.task.minimum
+          context.allowAnswer = s.task.allowAnswer === true
+          if (s.events[0]?.source === 'intake') context.intakeCriteria = s.task.presetCriteria
+          if (last) context.objection = last.note
+        }
         if (role === 'skeptic')
           Object.assign(context, { level: s.raised || s.level, diff: s.raised ? s.diff : undefined })
         if (role === 'build') context.feedback = last?.stage === 'plan' ? undefined : last
@@ -36,7 +41,12 @@ export async function drive(s, dir, adapter, invoke) {
           context.level = gate.level
           if (gate.answer) context.answer = s.events.findLast((e) => e.stage === 'build').note
         }
-        if (role === 'eval') context.history = s.events
+        if (role === 'eval') {
+          context.history = s.events.map(({ diff, evidence, ...event }) => ({
+            ...event,
+            failures: evidence?.filter((check) => !check.pass).map((check) => check.detail),
+          }))
+        }
         const call = async (name) => {
           if (role !== 'build') assertPinned(s, base, work)
           const before = snapshot(work).id
@@ -52,7 +62,13 @@ export async function drive(s, dir, adapter, invoke) {
             tokens = tokens !== null && Number.isSafeInteger(usage) && usage >= 0 ? tokens + usage : null
             votes.push({ name, accept, why })
           }
-          record(s, role, { candidate: s.candidate, attempt: s.attempts, votes, tokens, note: 'Independent review' })
+          record(s, role, {
+            candidate: s.candidate,
+            attempt: s.attempts,
+            votes,
+            tokens,
+            note: 'Independent review',
+          })
         } else record(s, role, await call(role))
       }
     } catch (err) {

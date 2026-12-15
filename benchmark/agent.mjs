@@ -44,13 +44,16 @@ export function transport(command, model, deadline, calls) {
           role +
           '. ' +
           {
-            plan: 'Propose a proportional tier and explicit criteria. Do not implement.',
-            skeptic: 'Assess the proposed scope and criteria. Reject only for material issues.',
-            build: 'Fulfill the request. Apply edits here if needed. Address any feedback.',
-            review: 'Independently assess the result against the request. Explain any objection.',
+            plan: 'Inspect the original app. Propose a proportional tier and observable criteria limited to the request and existing behavior. Do not prescribe implementation details or implement.',
+            skeptic:
+              'Check the criteria against the request and original app. Reject invented features or other material issues.',
+            build:
+              'Fulfill only the request. Apply edits here if needed. Address feedback directly in the result.',
+            review:
+              'Independently assess the result against the request. Flag unrelated additions. Explain material objections and distinguish optional improvements.',
             eval: 'Assess verification fit, unnecessary work, missing evidence and a future check.',
           }[role] +
-          '\nReturn just one flat JSON object. Use strings except where marked. Keys: ' +
+          '\nReturn just one flat JSON object. Use nonempty strings except where marked. Keys: ' +
           context.format +
           '\n' +
           JSON.stringify({ ...context, format: undefined, request: undefined, role: undefined })
