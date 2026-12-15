@@ -77,3 +77,22 @@ test('qualified explanations need review', () => {
     )
   }
 })
+
+test('workshop rubric catches overbooking and confirms cancellations release seats', async (t) => {
+  const { evaluateBookings } = await import('../benchmark/evaluate.mjs')
+  const work = mkdtempSync(join(tmpdir(), 'workshop-'))
+  t.after(() => rmSync(work, { recursive: true }))
+  const src = readFileSync('example/reservations/availability.js', 'utf8')
+  assert.equal(evaluateBookings('example/reservations').correct, false)
+  const fixed = src.replace(
+    'booking.date === date',
+    "booking.date === date && booking.status !== 'cancelled'",
+  )
+  writeFileSync(join(work, 'availability.js'), fixed)
+  assert(evaluateBookings(work).correct)
+  writeFileSync(
+    join(work, 'availability.js'),
+    fixed.replace('Math.max(0, capacity - booked)', 'capacity - booked'),
+  )
+  assert(!evaluateBookings(work).correct)
+})

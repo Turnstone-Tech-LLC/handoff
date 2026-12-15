@@ -1,13 +1,21 @@
 import { mkdirSync, cpSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { performance } from 'node:perf_hooks'
-import { evaluate } from './evaluate.mjs'
+import { evaluate, evaluateBookings } from './evaluate.mjs'
 import { transport } from './agent.mjs'
 import { start, snapshot } from '../src/controller.mjs'
 import { drive } from '../src/drive.mjs'
 import { digest, save, evaluation } from '../src/session.mjs'
 
+const kinds = {
+  guide: 'explain',
+  count: 'refactor',
+  title: 'visual',
+  active: 'regression',
+  booking: 'regression',
+}
 const tasks = {
+  booking: ['Cancelled bookings should free up seats.', { minimum: 'full', regression: true }],
   guide: ['Explain how the filters work.', { minimum: 'none', allowAnswer: true }],
   count: ['Simplify how we count remaining tasks.', { minimum: 'test-only' }],
   title: ['Rename Today to Studio tasks.', { minimum: 'light', expectedLabel: 'Studio tasks' }],
@@ -19,9 +27,9 @@ if (
   !model ||
   !/^[-\w]+$/.test(series) ||
   !Object.hasOwn(tasks, id) ||
-  !['A', 'B'].includes(group)
+  !['A', 'B', 'C'].includes(group)
 )
-  throw Error('Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active A|B')
+  throw Error('Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking A|B|C')
 const [request, policy] = tasks[id]
 const root = resolve('.runs', series),
   dir = resolve(root, id + '-' + group)
@@ -29,9 +37,10 @@ mkdirSync(root, { recursive: true })
 mkdirSync(dir)
 const base = dir + '/base',
   work = dir + '/work'
-for (const path of [base, work]) cpSync('example/todo', path, { recursive: true })
+for (const path of [base, work])
+  cpSync(id === 'booking' ? 'example/reservations' : 'example/todo', path, { recursive: true })
 const calls = [],
-  adapter = 'example/adapter.mjs'
+  adapter = id === 'booking' ? 'example/reservations.mjs' : 'example/adapter.mjs'
 const began = performance.now()
 const invoke = transport(command, model, began + 300000, calls)
 let answer = '',
@@ -40,7 +49,15 @@ let answer = '',
 try {
   if (group === 'A') answer = invoke({ role: 'direct', request }, work)
   else {
-    state = start({ title: request, intent: request, ...policy, reviewers: ['Reviewer'] }, base)
+    state = start(
+      {
+        title: request,
+        intent: request,
+        ...policy,
+        ...(group === 'C' ? { mode: 'adaptive', kind: kinds[id] } : { reviewers: ['Reviewer'] }),
+      },
+      base,
+    )
     state.adapter = digest(adapter)
     save(dir, state)
     await drive(state, dir, adapter, invoke)
@@ -53,7 +70,7 @@ try {
 const wallMs = Math.round(performance.now() - began)
 const sum = (k) =>
   calls.length && calls.every((c) => Number.isFinite(c[k])) ? calls.reduce((v, c) => v + c[k], 0) : null
-const result = evaluate(id, base, work, answer)
+const result = id === 'booking' ? evaluateBookings(work) : evaluate(id, base, work, answer)
 const workflow = state ? evaluation(state) : null
 const record = {
   id,
@@ -65,6 +82,7 @@ const record = {
   candidate: snapshot(work).id,
   evaluator: digest('benchmark/evaluate.mjs'),
   error,
+  stage: state?.stage ?? null,
   wallMs,
   agentMs: sum('ms'),
   input: sum('input'),
@@ -87,10 +105,19 @@ const page =
   escape(request) +
   '</h1><p>' +
   escape(
-    error ?? (result.correct === null ? 'Needs review' : result.correct ? 'Meets rubric' : 'Missed rubric'),
+    error ??
+      (workflow?.stage === 'blocked'
+        ? 'Workflow blocked'
+        : result.correct === null
+          ? 'Needs review'
+          : result.correct
+            ? 'Meets rubric'
+            : 'Missed rubric'),
   ) +
   '</p>' +
-  '<pre>' +
+  '<p>Independent rubric · ' +
+  (result.correct === null ? 'uncertain' : result.correct ? 'pass' : 'fail') +
+  '</p><pre>' +
   escape(answer) +
   '</pre>' +
   result.checks

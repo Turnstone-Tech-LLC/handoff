@@ -215,3 +215,31 @@ export function evaluate(id, base, work, answer = '') {
       : true
   return { correct, checks, risks }
 }
+
+// Held-out cases use different dates, seat counts and edge cases from the probes.
+export function evaluateBookings(work) {
+  const checks = []
+  try {
+    const values = JSON.parse(
+      run(`
+      const module={exports:{}}
+      ${read(work, 'availability.js')}
+      ;(function(available){
+        const log=['pending','cancelled','confirmed','confirmed'].map((status,i)=>({status,seats:i+1,date:i===3?'mon':'sun'}))
+        const original=JSON.stringify(log)
+        return JSON.stringify([available(8,'sun',log),available(9,'mon',log),available(2,'sun',log),available(6,'sun',[log[1]]),JSON.stringify(log)===original])
+      })(module.exports.availableSeats)`),
+    )
+    const names = ['Mixed holds', 'Other session', 'Overbooking', 'Only cancellations', 'Input preserved']
+    ;[4, 5, 0, 6, true].forEach((expected, i) =>
+      checks.push({
+        name: names[i],
+        pass: values[i] === expected,
+        detail: `Observed ${values[i]}, expected ${expected}`,
+      }),
+    )
+  } catch {
+    checks.push({ name: 'Fixture execution', pass: false, detail: 'Unable to run availableSeats.' })
+  }
+  return { correct: checks.every((c) => c.pass), checks, risks: [] }
+}

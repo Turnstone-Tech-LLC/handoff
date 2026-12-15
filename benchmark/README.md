@@ -1,5 +1,7 @@
 # Does the extra review pay for itself?
 
+These are historical results. See the [new three-way comparison](ADAPTIVE.md) for adaptive routing.
+
 Direct execution was faster in 8 of 8 pairs. Handoff took 4.18× the summed elapsed time on these small requests. It reached human handoff in 5 of 8 runs. A review record can expose risks, but we have yet to measure whether it saves people time.
 
 ## Revised workflow · 16 live executions
