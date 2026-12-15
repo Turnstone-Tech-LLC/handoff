@@ -7,7 +7,11 @@ import { start, snapshot } from '../src/controller.mjs'
 import { drive } from '../src/drive.mjs'
 import { digest, save, evaluation } from '../src/session.mjs'
 
+const fulfillment = ['refund', 'split', 'report']
 const kinds = {
+  refund: 'critical',
+  split: 'critical',
+  report: 'regression',
   guide: 'explain',
   count: 'refactor',
   title: 'visual',
@@ -15,6 +19,18 @@ const kinds = {
   booking: 'regression',
 }
 const tasks = {
+  refund: [
+    'Refunds sometimes get applied twice after a delivery retry. Fix that without losing legitimate partial refunds.',
+    { minimum: 'full', regression: true },
+  ],
+  split: [
+    'Let customers cancel just part of an order before it ships. Keep stock and the packing list in sync.',
+    { minimum: 'full' },
+  ],
+  report: [
+    'Our daily sales exports and dashboard disagree around midnight and after refunds. Make them agree.',
+    { minimum: 'full', regression: true },
+  ],
   booking: ['Cancelled bookings should free up seats.', { minimum: 'full', regression: true }],
   guide: ['Explain how the filters work.', { minimum: 'none', allowAnswer: true }],
   count: ['Simplify how we count remaining tasks.', { minimum: 'test-only' }],
@@ -29,8 +45,11 @@ if (
   !Object.hasOwn(tasks, id) ||
   !['A', 'B', 'C'].includes(group)
 )
-  throw Error('Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking A|B|C')
+  throw Error(
+    'Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking|refund|split|report A|B|C',
+  )
 const [request, policy] = tasks[id]
+const dispatch = fulfillment.includes(id)
 const root = resolve('.runs', series),
   dir = resolve(root, id + '-' + group)
 mkdirSync(root, { recursive: true })
@@ -38,9 +57,17 @@ mkdirSync(dir)
 const base = dir + '/base',
   work = dir + '/work'
 for (const path of [base, work])
-  cpSync(id === 'booking' ? 'example/reservations' : 'example/todo', path, { recursive: true })
+  cpSync(
+    dispatch ? 'benchmark/fulfillment/app' : id === 'booking' ? 'example/reservations' : 'example/todo',
+    path,
+    { recursive: true },
+  )
 const calls = [],
-  adapter = id === 'booking' ? 'example/reservations.mjs' : 'example/adapter.mjs'
+  adapter = dispatch
+    ? 'benchmark/fulfillment/adapter.mjs'
+    : id === 'booking'
+      ? 'example/reservations.mjs'
+      : 'example/adapter.mjs'
 const began = performance.now()
 const invoke = transport(command, model, began + 300000, calls)
 let answer = '',
@@ -54,7 +81,10 @@ try {
         title: request,
         intent: request,
         ...policy,
-        ...(group === 'C' ? { mode: 'adaptive', kind: kinds[id] } : { reviewers: ['Reviewer'] }),
+        ...(dispatch ? { scenario: id } : {}),
+        ...(group === 'C'
+          ? { mode: dispatch ? 'autonomous' : 'adaptive', kind: kinds[id] }
+          : { reviewers: ['Reviewer'] }),
       },
       base,
     )
@@ -70,7 +100,11 @@ try {
 const wallMs = Math.round(performance.now() - began)
 const sum = (k) =>
   calls.length && calls.every((c) => Number.isFinite(c[k])) ? calls.reduce((v, c) => v + c[k], 0) : null
-const result = id === 'booking' ? evaluateBookings(work) : evaluate(id, base, work, answer)
+const result = dispatch
+  ? (await import('./fulfillment/judge.mjs')).judge(work, id)
+  : id === 'booking'
+    ? evaluateBookings(work)
+    : evaluate(id, base, work, answer)
 const workflow = state ? evaluation(state) : null
 const record = {
   id,
@@ -80,7 +114,7 @@ const record = {
   effort: 'medium',
   base: snapshot(base).id,
   candidate: snapshot(work).id,
-  evaluator: digest('benchmark/evaluate.mjs'),
+  evaluator: digest(dispatch ? 'benchmark/fulfillment/judge.mjs' : 'benchmark/evaluate.mjs'),
   error,
   stage: state?.stage ?? null,
   wallMs,
