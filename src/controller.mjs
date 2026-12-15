@@ -3,10 +3,12 @@ import { readFileSync as read, readdirSync, lstatSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
+import { tiers, highest, recommend } from './policy.mjs'
 
-export const tiers = Object.freeze(['none', 'test-only', 'light', 'full'])
+import { efficiency } from './efficiency.mjs'
+
+export { tiers }
 const hash = (x) => createHash('sha256').update(x).digest('hex')
-const highest = (...levels) => tiers[Math.max(...levels.map((level) => tiers.indexOf(level)))]
 function required(...values) {
   for (const v of values) assert(typeof v === 'string' && v.trim(), 'missing text')
 }
@@ -80,7 +82,17 @@ export function start(task, base) {
     attempts: 0,
     started: Date.now(),
   }
-  if (task.presetCriteria) {
+  if ('mode' in task || 'kind' in task) {
+    state.recommendation = recommend(task)
+    state.selection = null
+    state.routing = []
+    state.stage = 'intake'
+    if (
+      task.mode === 'autonomous' ||
+      (task.mode === 'adaptive' && !state.recommendation.roles.includes('plan'))
+    )
+      route(state, { action: 'accept', reason: 'Within ' + task.mode + ' policy.' }, 'policy')
+  } else if (task.presetCriteria) {
     record(state, 'plan', {
       level: task.minimum,
       criteria: task.presetCriteria,
@@ -91,6 +103,47 @@ export function start(task, base) {
   }
   return state
 }
+
+export function choose(s, decision) {
+  route(s, decision, 'operator')
+}
+function route(s, { action, reason, ...options }, by) {
+  assert.equal(s.stage, 'intake')
+  required(reason)
+  assert(['accept', 'adjust', 'discuss', 'stop'].includes(action), 'invalid intake action')
+  const keys = Object.keys(options)
+  assert(
+    keys.every((k) => ['level', 'effort', 'skeptic', 'review'].includes(k)),
+    'unknown adjustment',
+  )
+  assert.equal(keys.length > 0, action === 'adjust', 'only adjust requires options')
+  const entry = { by, action, reason, at: Date.now() }
+  if (action === 'stop' || action === 'discuss') {
+    s.routing.push(entry)
+    if (action === 'stop') move(s, 'blocked', { reason })
+    return
+  }
+  const selection = recommend(s.task, options)
+  if (action === 'adjust') {
+    assert.notDeepEqual(selection, s.recommendation, 'adjustment has no effect')
+    selection.reasons.push(reason)
+  }
+  s.routing.push({ ...entry, selection })
+  s.selection = selection
+  s.stage = 'plan'
+  if (selection.roles.includes('plan')) return
+  s.plans++
+  s.level = selection.level
+  move(s, selection.roles.includes('skeptic') ? 'skeptic' : 'build', {
+    source: 'controller',
+    criteria: s.task.presetCriteria ?? s.task.intent,
+    note: 'Use the supplied request and criteria.',
+    recommended: s.recommendation.level,
+    effective: s.level,
+    tokens: 0,
+  })
+}
+
 function move(s, to, data) {
   const now = Date.now()
   s.events.push({
@@ -122,12 +175,14 @@ export function record(s, role, d) {
     case 'plan':
       required(d.criteria, d.level)
       assert(tiers.includes(d.level))
-      s.level = highest(d.level, s.task.minimum, s.task.regression ? 'full' : 'none')
+      s.level = highest(d.level, s.selection?.level ?? s.task.minimum, s.task.regression ? 'full' : 'none')
       s.plans++
       move(s, s.level === 'none' && s.plans === 1 ? 'build' : 'skeptic', {
         ...event,
         criteria:
-          s.events[0]?.source === 'intake' && !d.criteria.includes(s.task.presetCriteria)
+          (s.selection || s.events[0]?.source === 'intake') &&
+          s.task.presetCriteria &&
+          !d.criteria.includes(s.task.presetCriteria)
             ? s.task.presetCriteria + '\n' + d.criteria
             : d.criteria,
         recommended: d.level,
@@ -167,15 +222,16 @@ export function record(s, role, d) {
         votes,
         candidate: s.candidate,
       })
-      // A clean preset run needs a record of what ran, without guessing whether the tier was sufficient.
+      // Leave fit unknown when a first-pass review needs no separate evaluation.
       if (
         s.stage === 'eval' &&
-        s.events[0]?.source === 'intake' &&
-        s.events[0].criteria === s.task.presetCriteria &&
+        (s.selection
+          ? s.selection.roles.includes('review') && !s.selection.roles.includes('eval')
+          : s.events[0]?.source === 'intake' && s.events[0].criteria === s.task.presetCriteria) &&
         s.plans === 1 &&
         s.attempts === 1 &&
         votes.every((v) => v.accept) &&
-        s.events.at(-2).level === s.task.minimum
+        s.events.at(-2).level === (s.selection?.level ?? s.task.minimum)
       ) {
         move(s, 'human', {
           source: 'controller',
@@ -310,18 +366,34 @@ export function check(s, base, work, adapter) {
   }
   delete s.raised
   const pass = evidence.every((x) => x.pass)
-  move(s, pass ? 'review' : retry(s), { ...gate, pass, builds: cache.size, evidence })
+  const directAnswer =
+    answer && s.selection && !s.selection.roles.includes('review') && s.plans === 1 && s.attempts === 1
+  const next = directAnswer ? 'eval' : 'review'
+  move(s, pass ? next : retry(s), { ...gate, pass, builds: cache.size, evidence })
+  if (directAnswer && pass) {
+    move(s, 'human', {
+      source: 'controller',
+      fit: 'unknown',
+      note: 'An unchanged answer went directly to the reader.',
+      gap: 'No independent reviewer or evaluator checked the answer.',
+      next: 'Compare the explanation with the original request and source.',
+    })
+  }
 }
 export function metrics(s) {
   const checks = s.events.filter((e) => e.evidence),
     agents = s.events.filter((e) => 'tokens' in e)
+  const usage = s.calls?.length ? efficiency(s) : null
   return {
     builds: checks.reduce((n, e) => n + e.builds, 0),
     checks: checks.flatMap((e) => e.evidence).length,
     retries: Math.max(0, s.plans - 1) + Math.max(0, s.attempts - 1),
     ms: (s.events.at(-1)?.at ?? s.started) - s.started,
-    tokens:
-      agents.length && agents.every((e) => e.tokens !== null)
+    tokens: usage
+      ? usage.input == null || usage.output == null
+        ? null
+        : usage.input + usage.output
+      : agents.length && agents.every((e) => e.tokens !== null)
         ? agents.reduce((n, e) => n + e.tokens, 0)
         : null,
   }

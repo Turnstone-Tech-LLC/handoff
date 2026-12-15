@@ -26,9 +26,9 @@ export async function drive(s, dir, adapter, invoke) {
         const context = { request: s.task.intent, role, format: format[role] }
         if (role !== 'plan') context.criteria = plan.criteria
         if (role === 'plan') {
-          context.minimum = s.task.regression ? 'full' : s.task.minimum
+          context.minimum = s.selection?.level ?? (s.task.regression ? 'full' : s.task.minimum)
           context.allowAnswer = s.task.allowAnswer === true
-          if (s.events[0]?.source === 'intake') context.intakeCriteria = s.task.presetCriteria
+          if (s.task.presetCriteria) context.intakeCriteria = s.task.presetCriteria
           if (last) context.objection = last.note
         }
         if (role === 'skeptic')
@@ -50,9 +50,50 @@ export async function drive(s, dir, adapter, invoke) {
         const call = async (name) => {
           if (role !== 'build') assertPinned(s, base, work)
           const before = snapshot(work).id
-          const result = await invoke(structuredClone({ ...context, name }), work)
-          if (role !== 'build') assert.equal(snapshot(work).id, before, 'read-only role changed work')
-          return result
+          const call = {
+            role,
+            name,
+            attempt: role === 'build' ? s.attempts + 1 : s.attempts,
+            model: null,
+            effort: null,
+            input: null,
+            output: null,
+            cached: null,
+            ok: false,
+          }
+          const started = performance.now()
+          // Only the trusted transport reports usage. Never read it from agent prose.
+          function measure(data) {
+            for (const key of ['input', 'output', 'cached']) {
+              if (Number.isSafeInteger(data[key]) && data[key] >= 0) call[key] = data[key]
+            }
+            for (const key of ['model', 'effort']) if (typeof data[key] === 'string') call[key] = data[key]
+          }
+          try {
+            const result = await invoke(
+              structuredClone({ ...context, name }),
+              work,
+              measure,
+              structuredClone(s.selection),
+            )
+            if (role !== 'build') {
+              assert.equal(snapshot(work).id, before, 'read-only role changed work')
+              assertPinned(s, base, work)
+            }
+            if (role === 'review') {
+              assert.equal(typeof result.accept, 'boolean')
+              assert(typeof result.why === 'string' && result.why.trim(), 'review reason required')
+            }
+            call.ok = true
+            return {
+              ...result,
+              tokens: call.input != null && call.output != null ? call.input + call.output : null,
+            }
+          } finally {
+            call.ms = Math.round(performance.now() - started)
+            s.calls ??= []
+            s.calls.push({ ...call })
+          }
         }
         if (role === 'review') {
           const votes = []
@@ -72,7 +113,8 @@ export async function drive(s, dir, adapter, invoke) {
         } else record(s, role, await call(role))
       }
     } catch (err) {
-      fail(s, err.message)
+      if (s.calls?.at(-1)?.role === role) s.calls.at(-1).ok = false
+      fail(s, err.message || 'Role execution failed')
     }
     save(dir, s)
   }

@@ -1,7 +1,8 @@
 import { mkdirSync, cpSync, writeFileSync, readFileSync, mkdtempSync, copyFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import * as adapter from './adapter.mjs'
-import { snapshot, tiers } from '../src/controller.mjs'
+import { render } from '../src/report.mjs'
+import { snapshot, tiers, start } from '../src/controller.mjs'
 mkdirSync('.runs', { recursive: true })
 mkdirSync('reports', { recursive: true })
 const root = mkdtempSync('.runs/demo-')
@@ -52,13 +53,16 @@ for (const [i, [id, title, file, from, to, cause, focus]] of cases.entries()) {
   const task = {
     title,
     regression: i === 3,
-    expectedLabel: i === 2 ? 'Studio tasks' : undefined,
+    ...(i === 2 ? { expectedLabel:'Studio tasks' } : {}),
     minimum: level,
     intent:
       i === 3
         ? 'Show only unfinished tasks in Active. Keep every task in All, in its original order.'
         : title,
     demo: true,
+    ...(i === 3
+      ? { mode: 'adaptive', kind: 'regression', reviewers: ['Behavior', 'Data', 'Accessibility'] }
+      : {}),
   }
   writeFileSync(dir + '/task.json', JSON.stringify(task))
   function cli(cmd, args = [], data) {
@@ -67,8 +71,13 @@ for (const [i, [id, title, file, from, to, cause, focus]] of cases.entries()) {
   const json = (name) => JSON.parse(readFileSync(dir + '/' + name + '.json'))
   const step = (role, note, fields) => cli('record', [role], { note, ...fields })
   cli('init', [dir + '/task.json', 'example/adapter.mjs'])
-  step('plan', cause, { level, criteria: task.intent })
-  if (i) step('skeptic', focus, { accept: true })
+  if (i === 3) {
+    const pending = start({ ...task, mode: 'guided' }, dir + '/base')
+    writeFileSync('reports/intake.html', render(pending))
+  } else {
+    step('plan', cause, { level, criteria: task.intent })
+    if (i) step('skeptic', focus, { accept: true })
+  }
   const path = dir + '/work/' + file
   writeFileSync(path, readFileSync(path, 'utf8').replace(from, to))
   step('build', i === 3 ? 'Filter at display time. Leave the stored list and counter alone.' : title, {
@@ -124,7 +133,7 @@ const control = root + '/control'
 mkdirSync(control)
 for (const name of ['base', 'work']) cpSync('example/todo', control + '/' + name, { recursive: true })
 writeFileSync(control + '/work/README.md', 'Filter bug intentionally left in place.')
-const { start, record, check } = await import('../src/controller.mjs')
+const { record, check } = await import('../src/controller.mjs')
 const state = start(
   {
     title: 'Negative control',

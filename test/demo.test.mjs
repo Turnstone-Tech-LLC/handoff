@@ -20,6 +20,11 @@ test('fresh demo includes docs skip, layered checks and a failing control', (t) 
     rows.map((r) => r.handoff.checks),
     [0, 1, 2, 4],
   )
+  assert.match(readFileSync(cwd + '/reports/intake.html', 'utf8'), /Awaiting a routing decision/)
+  const report = JSON.parse(readFileSync(cwd + '/reports/active.eval.json'))
+  assert.equal(report.recommendation.calls, 4)
+  assert.equal(report.efficiency.calls, null)
+  assert.equal(report.routing[0].by, 'policy')
   assert.equal(negative.directAccepted, true)
   assert.equal(negative.handoffNext, 'build')
 })

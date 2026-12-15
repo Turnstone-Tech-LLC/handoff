@@ -2,7 +2,8 @@ import { readFileSync, unlinkSync, openSync, closeSync, existsSync } from 'node:
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import assert from 'node:assert/strict'
-import { start, record, challenge, decide, assertPinned, fingerprint } from './controller.mjs'
+import { trends } from './efficiency.mjs'
+import { start, choose, record, challenge, decide, assertPinned, fingerprint } from './controller.mjs'
 import { digest, save, verify } from './session.mjs'
 import { drive } from './drive.mjs'
 
@@ -12,6 +13,11 @@ const path = (name) => join(folder, name),
   base = path('base'),
   work = path('work')
 const json = (f) => JSON.parse(readFileSync(f, 'utf8'))
+if (command === 'trends') {
+  const files = process.argv.slice(3)
+  console.log(JSON.stringify(trends(files.map(json)), null, 2))
+  process.exit(0)
+}
 const lock = path('.lock')
 closeSync(openSync(lock, 'wx'))
 try {
@@ -28,11 +34,23 @@ try {
     case 'next':
       console.log(
         JSON.stringify(
-          { stage: s.stage, candidate: s.candidate, task: s.task, latest: s.events.at(-1) },
+          {
+            stage: s.stage,
+            candidate: s.candidate,
+            recommendation: s.recommendation,
+            selection: s.selection,
+            routing: s.routing,
+            task: s.task,
+            latest: s.events.at(-1),
+          },
           null,
           2,
         ),
       )
+      break
+    case 'choose':
+      assertPinned(s, base, work)
+      choose(s, json(0))
       break
     case 'record':
       if (['review', 'eval', 'skeptic'].includes(s.stage)) assertPinned(s, base, work)
@@ -43,7 +61,10 @@ try {
       await verify(s, folder, arg)
       break
     case 'drive':
-      await drive(s, folder, arg, (await import(pathToFileURL(resolve(reason)).href)).invoke)
+      if (s.stage === 'intake') throw Error('Operator decision pending. Run next, then choose.')
+      const { invoke } = await import(pathToFileURL(resolve(reason)).href)
+      assert.equal(typeof invoke, 'function', 'transport must export invoke')
+      await drive(s, folder, arg, invoke)
       break
     case 'refresh':
       break

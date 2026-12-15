@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { metrics, check, fail } from './controller.mjs'
+import { efficiency } from './efficiency.mjs'
 import { render } from './report.mjs'
 
 export function digest(file) {
@@ -28,8 +29,13 @@ export function evaluation(s) {
     (blocked
       ? {
           fit: 'unknown',
-          gap: last.error ?? last.reason ?? last.note ?? 'Verification exhausted',
-          next: last.infrastructure
+          gap:
+            last?.error ??
+            last?.reason ??
+            last?.note ??
+            s.routing?.at(-1)?.reason ??
+            'Verification exhausted',
+          next: last?.infrastructure
             ? 'Repair the environment and start a new run.'
             : 'Inspect rejected proposals and unmet assertions before changing policy.',
         }
@@ -41,6 +47,11 @@ export function evaluation(s) {
     stage: s.stage,
     adapter: s.adapter,
     ...metrics(s),
+    recommendation: s.recommendation,
+    selection: s.selection,
+    routing: s.routing,
+    invocations: s.calls ?? null,
+    efficiency: efficiency(s),
     assessment,
     verification: s.events.filter((e) => e.evidence),
     failures: s.events.filter(

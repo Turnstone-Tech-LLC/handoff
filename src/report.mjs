@@ -1,4 +1,5 @@
 import { metrics } from './controller.mjs'
+import { efficiency } from './efficiency.mjs'
 
 const h = (value) =>
   String(value ?? '')
@@ -9,6 +10,7 @@ const h = (value) =>
 const short = (id) => h(id?.slice(0, 12))
 const paragraph = (label, text) => (text ? `<p><b>${h(label)}</b> ${h(text)}</p>` : '')
 const stageNames = {
+  intake: 'Awaiting a routing decision',
   plan: 'Planning',
   skeptic: 'Checking the plan',
   build: 'Change requested',
@@ -39,7 +41,7 @@ const coverage = (fit) =>
     unknown: 'Coverage unknown',
   })[fit] ?? 'Unassessed'
 
-function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pinned }) {
+function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pinned, answer }) {
   const pending = stage === 'human'
   if (!pending && !failure && !focus && !votes.length) return ''
   const lost = focusResults.length === 2 && focusResults.every((tag) => tag === 'BODY')
@@ -49,7 +51,9 @@ function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pi
       ? 'Request another check or accept the gap?'
       : dissent.length
         ? 'How should the objection be resolved?'
-        : 'Is the evidence sufficient to proceed?'
+        : answer
+          ? 'Does the answer address the request?'
+          : 'Is the evidence sufficient to proceed?'
   const observation =
     focusResults.length !== 2
       ? ''
@@ -72,7 +76,8 @@ function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pi
     ${paragraph('Chromium observation', observation)}
     ${ev.fit ? `<p><b class="${ev.fit === 'too-light' ? 'caution' : ''}">${coverage(ev.fit)}</b> ${h(ev.gap)}</p>` : ''}
     ${votes.length ? `<p>${tally} ${dissent.map((v) => `<b class="caution">${h(v.name)} disagreed.</b> ${h(v.why)}`).join(' ')}</p>` : ''}
-    ${pending && pinned && dissent.length ? '<p>Reject or sign an override with a reason.</p>' : ''}
+    ${pending && answer && !votes.length && !ev.gap ? '<p>No independent reviewer assessed this answer.</p>' : ''}
+    ${pending && pinned ? `<p>Reject or sign an ${dissent.length ? 'override' : 'approval'} with a reason.</p>` : ''}
     ${ev.next && ev.next.length <= 100 ? paragraph('Next', ev.next) : ''}
     ${focus || ev.next?.length > 100 ? `<details><summary>Review notes</summary>${paragraph('Focus', focus)}${ev.next?.length > 100 ? paragraph('Next', ev.next) : ''}</details>` : ''}
   </aside>`
@@ -144,6 +149,94 @@ function changes(diff) {
   return `<details><summary>Code changes</summary><pre class="diff" tabindex="0" aria-label="Source diff">${lines.join('\n')}</pre></details>`
 }
 
+const count = (n, noun) => h(n ?? 'unknown') + ' ' + noun + (n === 1 ? '' : 's')
+const roleLabels = {
+  plan: 'Planner',
+  skeptic: 'Skeptic',
+  build: 'Implementer',
+  review: 'Reviewer',
+  eval: 'Evaluator',
+}
+
+function estimate(route) {
+  const reviewers = route.roles.filter((role) => role === 'review').length
+  const roles = [...new Set(route.roles)]
+    .map((role) =>
+      role === 'review' && reviewers > 1 ? reviewers + ' independent reviewers' : roleLabels[role],
+    )
+    .join(' → ')
+  return `<p><b>${h(route.effort)} effort</b> · ${h(route.level)} verification · ${count(route.calls, 'call')} · ${count(route.builds, 'build')}</p>
+    <p>${roles}${route.model ? ' · Requested model ' + h(route.model) : ''}</p>`
+}
+
+function routing(s) {
+  const { recommendation, selection, routing = [] } = s
+  if (!recommendation) return ''
+  const choices = routing.map((e) => paragraph(`${e.by} · ${e.action}`, e.reason)).join('')
+  const rationale = paragraph('Why', recommendation.reasons.join(' '))
+  if (!selection && s.stage === 'blocked') {
+    return `<aside aria-label="Routing decision"><h2>Stopped before dispatch</h2>${choices}</aside>
+      <details><summary>Recommended first pass</summary>${estimate(recommendation)}${rationale}</details>`
+  }
+  if (s.stage === 'intake') {
+    return `<aside aria-label="Routing decision">
+      <b class="eyebrow">${h(s.task.mode)} · Recommended first pass</b>
+      <h2>How should we handle this request?</h2>
+      ${estimate(recommendation)}${rationale}${choices}
+      <p><b>Accept</b> this plan, <b>adjust</b> effort, checks or roles, <b>discuss</b> an open question or <b>stop</b> the run.</p>
+      <small>Record a choice and reason with <code>node src/cli.mjs choose RUN</code>. This decision only sets the workflow.</small>
+    </aside>`
+  }
+  const adjusted = routing.some((e) => e.action === 'adjust')
+  const route = selection ?? recommendation
+  return `<details><summary>Routing · ${h(s.task.mode)}<small>${adjusted ? 'Adjusted' : 'Selected'} · ${h(route.effort)} effort · ${count(route.calls, 'call')} planned</small></summary>
+    <b>Recommended first pass</b>${estimate(recommendation)}${rationale}${choices}
+    ${adjusted && selection ? '<b>Selected first pass</b>' + estimate(selection) : ''}
+    <small>Estimates exclude retries and escalations. The run history records what happened.</small>
+  </details>`
+}
+
+const tokens = (r) =>
+  `${h(r.input ?? 'unknown')} input · ${h(r.output ?? 'unknown')} output · ${h(r.cached ?? 'unknown')} cached`
+
+function roleUsage(r) {
+  const name = roleLabels[r.role] + (r.role === 'review' ? ' · ' + r.name : '')
+  const contribution = `<p>${h(r.contribution)}</p>`
+  if (r.calls == null) return `<li><b>${h(name)}</b> <small>Usage unknown</small>${contribution}</li>`
+  return `<li><b>${h(name)}</b>
+    <small>${count(r.calls, 'call')} · ${seconds(r.ms)}${r.failed ? ' · ' + h(r.failed) + ' failed' : ''}</small>
+    ${contribution}<small>${tokens(r)}</small>
+  </li>`
+}
+
+function callLog(calls) {
+  if (!calls?.length) return ''
+  const entry = (c) => `<li>${h(c.name ?? c.role)}${c.attempt ? ' · attempt ' + h(c.attempt) : ''}
+    · ${h(c.model ?? 'unknown model')} · ${h(c.effort ?? 'unknown')} effort · ${seconds(c.ms)}${c.ok === false ? ' · failed' : ''}
+    <br><small>${tokens(c)}</small></li>`
+  return `<details><summary>Call log</summary>
+    <p>Each entry shows the model and effort requested, as reported by the transport.</p>
+    <ol>${calls.map(entry).join('')}</ol>
+  </details>`
+}
+
+function cost(s) {
+  const total = efficiency(s)
+  const { calls, ms, overheadPct, roles, findings } = total
+  const summary = calls == null ? 'Call totals unknown' : `${count(calls, 'call')} · ${seconds(ms)} in calls`
+  const usage = `<details><summary>Execution cost <small>${summary}</small></summary>
+    <p><b>Tokens</b> ${tokens(total)}</p>
+    ${overheadPct != null ? `<p>${h(overheadPct)}% of measured call time went to roles outside implementation.</p>` : ''}
+    ${calls == null ? '<p>Call records are incomplete or unavailable. Role events alone cannot establish total usage.</p>' : ''}
+    <ul>${roles.map(roleUsage).join('')}</ul>
+    ${callLog(s.calls)}
+  </details>`
+  if (!findings.length) return usage
+  return `${usage}<details><summary>What to try next <small>${count(findings.length, 'observation')}</small></summary>
+    <ul>${findings.map((f) => `<li><p>${h(f.observation)}</p>${paragraph('Experiment', f.experiment)}</li>`).join('')}</ul>
+  </details>`
+}
+
 function history(s) {
   const m = metrics(s)
   const outcome = (e) => {
@@ -157,7 +250,7 @@ function history(s) {
   const failed = s.events.filter((e) => e.pass === false).length
   return `<section id="history">
     <h2>Run history</h2>
-    <p>${s.attempts} change attempt${s.attempts === 1 ? '' : 's'} · ${failed} failed verification${failed === 1 ? '' : 's'} · ${m.retries} retr${m.retries === 1 ? 'y' : 'ies'}</p>
+    <p>${count(s.attempts, 'attempt')} · ${count(failed, 'failed verification')} · ${m.retries} retr${m.retries === 1 ? 'y' : 'ies'}</p>
     ${earlier
       .map((e) =>
         e.votes
@@ -169,11 +262,13 @@ function history(s) {
     <nav aria-label="Execution path">${s.events
       .map((e, i) => {
         const issue = outcome(e)
-        return `<a class="${issue ? 'failure' : ''}" href="#step${i}">${h(e.stage)}${issue ? ' · ' + issue : ''}</a>`
+        return `<a class="${issue ? 'failure' : ''}" href="#step${i}">${h(e.stage)}${e.source ? ' (' + h(e.source) + ')' : ''}${issue ? ' · ' + issue : ''}</a>`
       })
       .join(' ')} <b>${h(stageNames[s.stage] ?? s.stage)}</b></nav>
+    ${routing(s)}
+    ${cost(s)}
     <details><summary>Run totals and identifiers</summary>
-      <p>${seconds(m.ms)} elapsed including waits · ${h(m.builds ?? 'unknown')} builds · ${h(m.checks ?? 'unknown')} checks · ${h(m.retries ?? 'unknown')} retries · Tokens: ${h(m.tokens ?? 'unknown')}</p>
+      <p>${seconds(m.ms)} elapsed including waits · ${count(m.builds, 'build')} · ${count(m.checks, 'check')} · Tokens: ${h(m.tokens ?? 'unknown')}</p>
       <small>Run ${h(s.id)}<br>Base ${h(s.base)}<br>Candidate ${h(s.candidate ?? 'unavailable')}
       <br>Task minimum ${h(s.task.minimum)} · Planned ${h(s.level ?? 'unknown')}
       ${s.task.reviewerKey ? '<br>Reviewer fingerprint ' + h(s.task.reviewerKey) : ''}</small>
@@ -217,18 +312,19 @@ export function render(s, images = [], focusResults = []) {
   const intent = task.intent !== task.title ? task.intent : ''
   const criteria = [task.intent, task.title].includes(plan.criteria) ? '' : plan.criteria
   const diff = gate.answer ? '' : (gate.diff ?? (gate.candidate ? s.diff : ''))
-  return `<!doctype html>
-  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-  <title>${h(task.title)} · Handoff</title><style>${css}</style></head>
-  <body><header class="spread"><b>Handoff</b><small>${task.demo ? 'Scripted demo · ' : ''}Read-only snapshot</small></header>
-  <main>
-    <div class="spread status"><b class="${['blocked', 'rejected'].includes(stage) ? 'failure' : ''}">${h(stageNames[stage] ?? stage)}</b>
-      <small>Verification · ${h(gate.level ?? s.level ?? task.minimum)}${gate.candidate ? ' · ' + short(gate.candidate) : ''}</small>
+  const status = `<div class="spread status"><b class="${['blocked', 'rejected'].includes(stage) ? 'failure' : ''}">${h(stageNames[stage] ?? stage)}</b>
+      <small>${s.selection || s.level ? 'Verification' : 'Minimum'} · ${h(gate.level ?? s.level ?? s.selection?.level ?? task.minimum)}${gate.candidate ? ' · ' + short(gate.candidate) : ''}</small>
     </div>
-    <h1>${h(task.title)}</h1>
+    <h1>${h(task.title)}</h1>`
+  if (s.recommendation && !s.selection) {
+    return page(task, status + paragraph('Intent', intent) + routing(s))
+  }
+  return page(
+    task,
+    `${status}
     ${verdict(gate, decision)}
-    ${attention({ focus: build.focus, ev, votes, dissent, failure, stage, focusResults, pinned: task.reviewerKey })}
+    ${s.selection ? `<small>First pass · ${h(s.selection.effort)} effort · ${count(s.selection.calls, 'call')} planned${s.calls?.length ? ' · ' + count(s.calls.length, 'call') + ' recorded' : ''}</small>` : ''}
+    ${attention({ focus: build.focus, ev, votes, dissent, failure, stage, focusResults, pinned: task.reviewerKey, answer: gate.answer })}
     ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : 'What changed'}</h2>` : ''}
     ${paragraph('Intent', intent)}
     ${criteria ? `<details><summary>Acceptance criteria</summary><p>${h(criteria)}</p></details>` : ''}
@@ -247,9 +343,19 @@ export function render(s, images = [], focusResults = []) {
     ${ev.fit ? `<details><summary>Evaluation <small>${coverage(ev.fit)}</small></summary><p>${h(ev.note)}</p></details>` : ''}
     <details><summary>Human decision <small>${decision.signature ? 'Signed ' + h(decision.action) : 'Unsigned'}</small></summary>
       ${decision.signature ? paragraph('Reason', decision.reason) : '<p>No signed decision recorded.</p>'}
-      <p>${task.reviewerKey ? 'Reviewer key pinned.' : 'Handoff only. No reviewer key was pinned.'} ${dissent.length ? 'Dissent requires explicit override or rejection.' : ''} This snapshot cannot sign or release changes.</p>
+      <p>${task.reviewerKey ? 'Reviewer key pinned.' : 'Handoff only. No reviewer key was pinned.'} ${stage === 'human' && !task.reviewerKey ? 'Accept, request changes or decline outside this report.' : ''} This snapshot cannot sign or release changes.</p>
     </details>
-    ${history(s)}
+    ${history(s)}`,
+  )
+}
+
+function page(task, body) {
+  return `<!doctype html>
+  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+  <title>${h(task.title)} · Handoff</title><style>${css}</style></head>
+  <body><header class="spread"><b>Handoff</b><small>${task.demo ? 'Scripted demo · ' : ''}Read-only snapshot</small></header>
+  <main>${body}
   </main>
   <footer class="spread">Handoff by Turnstone <a href="#">Back to top</a></footer></body></html>`.replace(
     /^ +$/gm,

@@ -32,8 +32,9 @@ export function responseSchema(role) {
   }
 }
 
-export function transport(command, model, deadline, calls) {
-  return (context, work) => {
+export function transport(command, model, deadline, calls, effort = 'medium') {
+  if (!['low', 'medium', 'high'].includes(effort)) throw Error('Unsupported effort')
+  function execute(context, work) {
     const role = context.role
     const editable = ['direct', 'build'].includes(role)
     const prompt =
@@ -65,7 +66,7 @@ export function transport(command, model, deadline, calls) {
       '-c',
       'features.multi_agent=false',
       '-c',
-      'model_reasoning_effort="medium"',
+      'model_reasoning_effort=' + JSON.stringify(effort),
       '-c',
       'developer_instructions="Work only inside this folder. No delegation, network, installs or external services. Leave no temporary files."',
       '--sandbox',
@@ -129,5 +130,13 @@ export function transport(command, model, deadline, calls) {
         .replace(/^\x60{3}(?:json)?\s*/, '')
         .replace(/\x60{3}$/, ''),
     )
+  }
+  return (context, work, measure) => {
+    const before = calls.length
+    try {
+      return execute(context, work)
+    } finally {
+      if (calls.length > before) measure?.({ ...calls.at(-1), model, effort })
+    }
   }
 }
