@@ -108,3 +108,27 @@ test('Answer-only handoff shows the response and omits code changes', () => {
   assert.match(main, /No checks required.*Proposed answer.*Change display/s)
   assert.doesNotMatch(main, /Code changes/)
 })
+
+test('a long focus note does not displace the decision or overwrite earlier dissent', () => {
+  const focus = 'Inspect the complete interaction from start to finish. '.repeat(8)
+  const events = [
+    { stage: 'review', attempt: 1, votes: [{ name: 'Scope', accept: false, why: 'Too broad' }] },
+    { ...build, focus },
+    gate,
+    { stage: 'review', attempt: 2, votes: [{ name: 'Scope', accept: true, why: 'Fixed' }] },
+    { stage: 'eval', fit: 'too-light', gap: 'No keyboard test', next: 'Check focus' },
+  ]
+  const html = render({
+    task: { title: 'Review' },
+    base: 'base',
+    plans: 1,
+    attempts: 2,
+    stage: 'human',
+    started: 0,
+    events,
+  })
+  assert.match(html, /Decision needed.*Request another check.*Coverage gap.*Review notes/s)
+  assert(!html.includes('<h2>' + focus))
+  assert.match(html, /Attempt 1 · Scope objected.*Too broad/s)
+  assert(!html.split('<section id="history">')[0].includes('Too broad'))
+})

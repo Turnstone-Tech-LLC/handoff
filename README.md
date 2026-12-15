@@ -4,7 +4,7 @@ A one-line change hides completed tasks from Active. The checks pass. What happe
 
 That question is easy to lose in a long execution log. The work of reconstructing intent, evidence and unresolved decisions is **comprehension debt**. Handoff is a small local workflow that puts those decisions at the top of a portable review.
 
-[Open the interactive example](docs/index.html) by downloading the HTML file and opening it in a browser. The example uses real Chromium captures of the included app. Its edits, opinions and votes are scripted.
+[Open the interactive review](https://turnstone-tech-llc.github.io/handoff/) or download the [offline copy](docs/index.html). The example uses real Chromium captures of the included app. Its edits, opinions and votes are scripted.
 
 ![Opening of a review showing the filter fix and the unresolved keyboard question](docs/preview.png)
 
@@ -57,3 +57,7 @@ The default endpoint is a review, with no recorded approval. Teams that need sig
 ## What did the pilot show?
 
 Direct execution was faster overall. Handoff blocked two of four tasks and identified missing transition evidence on a third. See [the live pilot and its limits](benchmark/README.md) for the paired results, costs, failures and reproduction steps. The scripted demo tests workflow mechanics. Neither exercise measures what a human actually understood.
+
+## License
+
+[MIT](LICENSE) · Turnstone Tech LLC

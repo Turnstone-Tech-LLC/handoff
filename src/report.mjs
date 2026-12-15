@@ -27,17 +27,54 @@ function verdict(gate, decision) {
   const checks = gate.evidence ?? []
   if (!checks.length) return '<p>No checks required at this level.</p>'
   const reproduced = checks.some((e) => e.key === 'regression' && !e.expected && e.pass)
-  return `<p>${checks.length} ${checks.length === 1 ? 'check met' : 'checks met'} expectations${reproduced ? ' · Bug reproduced on the original' : ''}</p>`
+  return `<p class="passed">✓ ${checks.length} ${checks.length === 1 ? 'check met' : 'checks met'} expectations${reproduced ? ' · Bug reproduced on the original' : ''}</p>`
 }
 
-function attention({ focus, ev, votes, dissent, failure }) {
-  if (!focus && !ev.fit && !votes.length && !failure) return ''
+const seconds = (ms) => (Number.isFinite(ms) ? (ms / 1000).toFixed(ms < 1000 ? 3 : 1) + ' s' : 'unknown')
+const coverage = (fit) =>
+  ({
+    'too-light': 'Coverage gap',
+    'too-heavy': 'Excess verification',
+    appropriate: 'Coverage appropriate',
+    unknown: 'Coverage unknown',
+  })[fit] ?? 'Unassessed'
+
+function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pinned }) {
+  const pending = stage === 'human'
+  if (!pending && !failure && !focus && !votes.length) return ''
+  const lost = focusResults.length === 2 && focusResults.every((tag) => tag === 'BODY')
+  const question = lost
+    ? 'Should the focus issue block this change?'
+    : ev.fit === 'too-light'
+      ? 'Request another check or accept the gap?'
+      : dissent.length
+        ? 'How should the objection be resolved?'
+        : 'Is the evidence sufficient to proceed?'
+  const observation =
+    focusResults.length !== 2
+      ? ''
+      : lost
+        ? 'Pressing Space left keyboard focus on the page body in both versions.'
+        : 'After Space, focus moved to ' +
+          focusResults[0] +
+          ' on the original and ' +
+          focusResults[1] +
+          ' on the candidate.'
+  const tally =
+    votes.length === 1
+      ? dissent.length
+        ? 'Reviewer objects.'
+        : 'Reviewer supports the proposal.'
+      : votes.length - dissent.length + ' of ' + votes.length + ' reviewers support the proposal.'
   return `<aside aria-label="Review focus">
     ${failure ? `<p class="failure">${h(failure)}</p>` : ''}
-    ${focus ? `<h2>${h(focus)}</h2>` : ''}
-    ${ev.fit ? paragraph(`Coverage · ${ev.fit.replace('-', ' ')}.`, ev.gap) : ''}
-    ${votes.length ? `<p>${votes.length === 1 ? (dissent.length ? 'Reviewer objects.' : 'Reviewer supports the proposal.') : votes.length - dissent.length + ' of ' + votes.length + ' reviewers support the proposal.'} ${dissent.map((v) => `<b>${h(v.name)} disagreed.</b> ${h(v.why)}`).join(' ')}</p>` : ''}
-    ${paragraph('Next', ev.next)}
+    ${pending ? `<b class="eyebrow">Decision needed</b><h2>${question}</h2>` : ''}
+    ${paragraph('Chromium observation', observation)}
+    ${ev.fit ? `<p><b class="${ev.fit === 'too-light' ? 'caution' : ''}">${coverage(ev.fit)}</b> ${h(ev.gap)}</p>` : ''}
+    ${votes.length ? `<p>${tally} ${dissent.map((v) => `<b class="caution">${h(v.name)} disagreed.</b> ${h(v.why)}`).join(' ')}</p>` : ''}
+    ${pending && pinned && dissent.length ? '<p>Reject or sign an override with a reason.</p>' : ''}
+    ${ev.next && ev.next.length <= 100 ? paragraph('Next', ev.next) : ''}
+    ${focus || ev.next?.length > 100 ? `<details><summary>Review notes</summary>${paragraph('Focus', focus)}${ev.next?.length > 100 ? paragraph('Next', ev.next) : ''}</details>` : ''}
   </aside>`
 }
 
@@ -50,7 +87,7 @@ function preview(e, image, base) {
     ? `<img alt="${label} · ${h(v?.filter)}. ${h(e.detail)}" src="data:image/png;base64,${image}">`
     : `<article><div class="spread"><b>${h(v.title)}</b><span>${h(v.filter)}</span></div>
       ${v.items.map((t) => `<div class="row">${t.done ? '✓ <s>' + h(t.title) + '</s>' : '○ ' + h(t.title)}</div>`).join('')}</article>`
-  return `<figure><figcaption><b>${label}</b> ${screenshot ? 'Screenshot' : 'Check data'} · ${short(e.source)}</figcaption>
+  return `<figure><figcaption><b>${label}</b> ${screenshot ? 'Screenshot' : 'Check data'} · <code>${short(e.source)}</code></figcaption>
     ${content}
     <small>${screenshot ? 'Chromium screenshot · supplemental, outside signed record' : 'Reconstructed from check data · not a screenshot'}</small>
   </figure>`
@@ -116,16 +153,27 @@ function history(s) {
     if (e.votes && e.votes.filter((v) => v.accept).length <= e.votes.length / 2) return 'no majority'
     return ''
   }
+  const earlier = s.events.filter((e) => e.votes && e.attempt < s.attempts)
+  const failed = s.events.filter((e) => e.pass === false).length
   return `<section id="history">
     <h2>Run history</h2>
+    <p>${s.attempts} change attempt${s.attempts === 1 ? '' : 's'} · ${failed} failed verification${failed === 1 ? '' : 's'} · ${m.retries} retr${m.retries === 1 ? 'y' : 'ies'}</p>
+    ${earlier
+      .map((e) =>
+        e.votes
+          .filter((v) => !v.accept)
+          .map((v) => paragraph('Attempt ' + e.attempt + ' · ' + v.name + ' objected', v.why))
+          .join(''),
+      )
+      .join('')}
     <nav aria-label="Execution path">${s.events
       .map((e, i) => {
         const issue = outcome(e)
-        return `<a class="${issue ? 'failure' : ''}" href="#step${i}">${h(e.stage)}${issue ? ' · ' + issue : ''}</a> →`
+        return `<a class="${issue ? 'failure' : ''}" href="#step${i}">${h(e.stage)}${issue ? ' · ' + issue : ''}</a>`
       })
-      .join(' ')} <b>${h(s.stage)}</b></nav>
+      .join(' ')} <b>${h(stageNames[s.stage] ?? s.stage)}</b></nav>
     <details><summary>Run totals and identifiers</summary>
-      <p>${h(m.ms ?? 'unknown')} ms elapsed including waits · ${h(m.builds ?? 'unknown')} builds · ${h(m.checks ?? 'unknown')} checks · ${h(m.retries ?? 'unknown')} retries · Tokens: ${h(m.tokens ?? 'unknown')}</p>
+      <p>${seconds(m.ms)} elapsed including waits · ${h(m.builds ?? 'unknown')} builds · ${h(m.checks ?? 'unknown')} checks · ${h(m.retries ?? 'unknown')} retries · Tokens: ${h(m.tokens ?? 'unknown')}</p>
       <small>Run ${h(s.id)}<br>Base ${h(s.base)}<br>Candidate ${h(s.candidate ?? 'unavailable')}
       <br>Task minimum ${h(s.task.minimum)} · Planned ${h(s.level ?? 'unknown')}
       ${s.task.reviewerKey ? '<br>Reviewer fingerprint ' + h(s.task.reviewerKey) : ''}</small>
@@ -133,7 +181,7 @@ function history(s) {
     ${s.events
       .map(
         (e, i) => `<details id="step${i}">
-      <summary>${i + 1}. ${h(e.stage)} ${e.attempt ? ' · attempt ' + h(e.attempt) : ''} <small>${h(outcome(e))} ${h(e.ms ?? 'unknown')} ms</small></summary>
+      <summary>${i + 1}. ${h(e.stage)} ${e.attempt ? ' · attempt ' + h(e.attempt) : ''} <small>${h(outcome(e))} ${seconds(e.ms)}</small></summary>
       <pre>${h(JSON.stringify(e, null, 2))}</pre>
     </details>`,
       )
@@ -180,14 +228,13 @@ export function render(s, images = [], focusResults = []) {
     </div>
     <h1>${h(task.title)}</h1>
     ${verdict(gate, decision)}
-    ${stage === 'human' && ev.fit === 'too-light' ? '<p><b>Decision needed</b> Request another check or accept the coverage gap?</p>' : ''}
-    ${attention({ focus: build.focus, ev, votes, dissent, failure })}
-    ${focusResults.length === 2 ? paragraph('Supplemental Chromium check', 'After Space, focus moved to ' + focusResults[0] + ' on the original and ' + focusResults[1] + ' on the candidate. Completion and reopening updated the candidate list.') : ''}
+    ${attention({ focus: build.focus, ev, votes, dissent, failure, stage, focusResults, pinned: task.reviewerKey })}
     ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : 'What changed'}</h2>` : ''}
     ${paragraph('Intent', intent)}
     ${criteria ? `<details><summary>Acceptance criteria</summary><p>${h(criteria)}</p></details>` : ''}
     ${paragraph('Cause', build.cause)}
     ${build.note && (gate.answer || build.note !== task.title) ? `<p class="note">${gate.answer ? '' : '<b>Change</b> '}${h(build.note)}</p>` : ''}
+    ${focusResults.length === 2 ? '<p><b>Browser check</b> Completing and reopening a task updated the candidate list.</p>' : ''}
     ${verification(gate, images, s.base)}
     ${changes(diff)}
     ${
@@ -197,7 +244,7 @@ export function render(s, images = [], focusResults = []) {
     </details>`
         : ''
     }
-    ${ev.fit ? `<details><summary>Evaluation <small>${h(ev.fit)}</small></summary><p>${h(ev.note)}</p></details>` : ''}
+    ${ev.fit ? `<details><summary>Evaluation <small>${coverage(ev.fit)}</small></summary><p>${h(ev.note)}</p></details>` : ''}
     <details><summary>Human decision <small>${decision.signature ? 'Signed ' + h(decision.action) : 'Unsigned'}</small></summary>
       ${decision.signature ? paragraph('Reason', decision.reason) : '<p>No signed decision recorded.</p>'}
       <p>${task.reviewerKey ? 'Reviewer key pinned.' : 'Handoff only. No reviewer key was pinned.'} ${dissent.length ? 'Dissent requires explicit override or rejection.' : ''} This snapshot cannot sign or release changes.</p>
@@ -228,7 +275,7 @@ p{margin:7px 0;color:#38465a;max-width:78ch}
 p b{color:var(--ink);margin-right:.25em}
 .note{white-space:pre-wrap}
 aside{margin:22px 0;padding:20px 24px;background:var(--tint);border-radius:14px}
-aside h2{margin:0 0 12px;font-size:clamp(21px,3vw,26px)}
+aside h2{margin:5px 0 12px;font-size:clamp(21px,3vw,26px)}
 aside>:first-child{margin-top:0}
 aside>:last-child{margin-bottom:0}
 .views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
@@ -257,6 +304,14 @@ pre{white-space:pre-wrap;font:13px/1.65 ui-monospace,Menlo,monospace;margin:0;ba
 .diff{white-space:pre;overflow:auto;max-height:70vh;tab-size:4}
 .add{color:#14563c;background:#ddf4e9}
 .del{color:#813321;background:#ffe8e3}
+.eyebrow{color:var(--blue);font-size:13px;letter-spacing:.055em;text-transform:uppercase}
+.passed{color:#146247;font-weight:560}
+p b.caution{color:#8d4216}
+aside details{margin-top:12px}aside summary{min-height:44px;padding:8px 0;font-size:14px;color:var(--blue)}
+aside details:not([open]){margin-bottom:-8px}
+code{font:12px ui-monospace,monospace}
+small{font-variant-numeric:tabular-nums}
+nav a:after{content:'→';margin-left:10px;color:var(--muted)}
 nav{gap:0 6px;color:var(--muted);margin:4px 0 14px}
 a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--blue);text-underline-offset:4px}
 .failure{color:var(--warn);font-weight:620}
