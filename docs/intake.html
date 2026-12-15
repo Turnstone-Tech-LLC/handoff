@@ -1,0 +1,85 @@
+<!doctype html>
+  <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
+  <title>Keep completed tasks out of Active · Handoff</title><style>
+*{box-sizing:border-box}
+:root{--ink:#192336;--muted:#515d70;--blue:#254f93;--line:#dbe1e9;--tint:#eff4fb;--warn:#962e18}
+body{color:var(--ink);background:#fff;margin:auto;width:min(90%,860px);padding-bottom:36px;
+  font:16px/1.52 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;overflow-wrap:anywhere}
+.spread,summary,nav{display:flex;align-items:center;gap:5px 12px;flex-wrap:wrap}
+.spread{justify-content:space-between}
+header{padding:20px 0;border-bottom:1px solid var(--line);letter-spacing:-.03em;font-size:20px}
+small,footer{font-size:14px;letter-spacing:normal;color:var(--muted);font-weight:400}
+.status{margin-top:30px;color:var(--blue)}
+h1,h2{line-height:1.14;letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,46px);margin:8px 0 12px}
+h2{font-size:24px;margin:30px 0 12px}
+b,summary{font-weight:620}
+p{margin:7px 0;color:#38465a;max-width:78ch}
+p b{color:var(--ink);margin-right:.25em}
+.note{white-space:pre-wrap}
+aside{margin:22px 0;padding:20px 24px;background:var(--tint);border-radius:14px}
+aside h2{margin:5px 0 12px;font-size:clamp(21px,3vw,26px)}
+aside>:first-child{margin-top:0}
+aside>:last-child{margin-bottom:0}
+.views{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
+.views:not(:empty){margin:22px 0}
+figure{margin:0;min-width:0}
+figcaption{color:var(--muted);font-size:14px}
+figcaption b{color:var(--ink);margin-right:.5em;font-size:16px}
+img,article{display:block;width:100%;margin:8px 0;border-radius:12px}
+article{padding:14px 20px;background:#f4f6f9}
+article .spread{font-size:21px;letter-spacing:-.025em;margin-bottom:8px}
+article span{font-size:14px;color:var(--blue);letter-spacing:normal}
+.row{border-top:1px solid var(--line);padding:9px 0}
+s{color:var(--muted)}
+details{border-top:1px solid var(--line);scroll-margin-top:18px}
+details[open]{padding-bottom:14px}
+summary{padding:13px 0;cursor:pointer;min-height:48px;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary:before{content:'';width:7px;height:7px;border:solid var(--muted);border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 5px 0 2px}
+details[open]>summary:before{transform:rotate(135deg)}
+summary small{margin-left:auto;text-align:right}
+summary:hover{color:var(--blue)}
+ul{list-style:none;padding:0;margin:0}
+li{margin:10px 0 16px}
+li p{margin:2px 0}
+pre{white-space:pre-wrap;font:13px/1.65 ui-monospace,Menlo,monospace;margin:0;background:#f6f8fb;padding:14px}
+.diff{white-space:pre;overflow:auto;max-height:70vh;tab-size:4}
+.add{color:#14563c;background:#ddf4e9}
+.del{color:#813321;background:#ffe8e3}
+.eyebrow{color:var(--blue);font-size:13px;letter-spacing:.055em;text-transform:uppercase}
+.passed{color:#146247;font-weight:560}
+p b.caution{color:#8d4216}
+aside details{margin-top:12px}aside summary{min-height:44px;padding:8px 0;font-size:14px;color:var(--blue)}
+aside details:not([open]){margin-bottom:-8px}
+code{font:12px ui-monospace,monospace}
+small{font-variant-numeric:tabular-nums}
+nav a:after{content:'→';margin-left:10px;color:var(--muted)}
+nav{gap:0 6px;color:var(--muted);margin:4px 0 14px}
+a{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;color:var(--blue);text-underline-offset:4px}
+.failure{color:var(--warn);font-weight:620}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+:target>summary{background:var(--tint);box-shadow:inset 3px 0 var(--blue);padding-left:12px}
+footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
+@media(max-width:520px){
+  header{padding:14px 0}.status{margin-top:20px}
+  aside{padding:16px}.spread small,summary small{font-size:13px}
+  summary{gap:3px 8px}summary small{max-width:100%}
+}
+@media print{footer,nav{display:none}aside,figure,li{break-inside:avoid}.diff{white-space:pre-wrap;max-height:none}}
+</style></head>
+  <body><header class="spread"><b>Handoff</b><small>Scripted demo · Read-only snapshot</small></header>
+  <main><div class="spread status"><b class="">Awaiting a routing decision</b>
+      <small>Minimum · full</small>
+    </div>
+    <h1>Keep completed tasks out of Active</h1><p><b>Intent</b> Show only unfinished tasks in Active. Keep every task in All, in its original order.</p><aside aria-label="Routing decision">
+      <b class="eyebrow">guided · Recommended first pass</b>
+      <h2>How should we handle this request?</h2>
+      <p><b>medium effort</b> · full verification · 4 calls · 2 builds</p>
+    <p>Implementer → 3 independent reviewers</p><p><b>Why</b> Reproduce the symptom on the base and check the fix. Keep independent review for changes, requested reviewers and signed decisions.</p>
+      <p><b>Accept</b> this plan, <b>adjust</b> effort, checks or roles, <b>discuss</b> an open question or <b>stop</b> the run.</p>
+      <small>Record a choice and reason with <code>node src/cli.mjs choose RUN</code>. This decision only sets the workflow.</small>
+    </aside>
+  </main>
+  <footer class="spread">Handoff by Turnstone <a href="#">Back to top</a></footer></body></html>

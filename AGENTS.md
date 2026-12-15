@@ -2,6 +2,39 @@
 
 Use a small, trusted UTF-8 folder. Keep dependencies, credentials, Git metadata, the controller, checks and run records outside the editable tree. Start with the owner's request. Agree on a floor, the reviewer roster and any required reproduction before dispatch. Never sign a decision on someone else's behalf.
 
+## Choose a route
+
+Set both `mode` and `kind` to use effort recommendations. The operator classifies the request. The controller does not infer sensitivity from prose. The plan in `review.html` estimates a clean first pass. To inspect a regression recommendation without running any agents:
+
+```sh
+set -e
+mkdir -p .runs
+R=$(mktemp -d .runs/guided-XXXXXX)
+cp -R example/todo "$R/base"
+cp -R example/todo "$R/work"
+echo '{"title":"Fix Active","intent":"Completed tasks should disappear from Active.","minimum":"full","mode":"guided","kind":"regression","regression":true}' > "$R/task.json"
+node src/cli.mjs init "$R" "$R/task.json" example/adapter.mjs
+node src/cli.mjs next "$R"
+```
+
+While the stage is intake, record an operator choice with a reason. For example:
+
+```sh
+echo '{"action":"adjust","skeptic":true,"reason":"Check keyboard behavior before editing."}' | node src/cli.mjs choose "$R"
+node src/cli.mjs next "$R"
+```
+
+- `accept` uses the recommendation. `discuss` records a question and leaves the run paused. `stop` closes it as blocked. Only `adjust` accepts changes to `effort`, `level`, `skeptic` or `review`. Mandatory floors, required reviews and protected panels remain in force.
+- `guided` pauses every time. `adaptive` pauses on `architecture` and `critical` tasks. `autonomous` selects the policy recommendation even for those tasks and retains their checks. Records distinguish policy choices from operator input. A trusted operator controls the CLI. A choice is neither authenticated identity nor approval.
+- Use `explain` with `allowAnswer:true` and `minimum:"none"` for an answer. An edit restores review. Other kinds are `refactor`, `visual`, `regression` (requires `regression:true`), `architecture` and `critical`. A FULL regression requires exact reproduction. Set `regression:true` alongside a critical kind for a high-risk bug. Higher adapter floors trigger skepticism before probes.
+- An optional `models` object maps low, medium and high effort to installed model names. The example launcher uses the selected name or AGENT_MODEL. A custom launcher receives `invoke(context, workDirectory, measure, selection)`. Use `measure({model, effort, input, output, cached})` for provider usage, including failed calls when available. Omit unknown values. The driver times each call. A model name records what was requested, not proof of provider execution.
+
+### Review recurring costs
+
+Use `node src/cli.mjs trends run1/eval.json run2/eval.json` on distinct finished runs. Each signal counts once per run. Legacy evaluations without efficiency records are counted separately. Unknown usage stays unknown. An objection may prevent a defect. Time outside implementation is an investigation prompt, not evidence of waste.
+
+Compare recommended and selected effort, actual calls, checks, retries, dissent and outcomes. For an adjustment, read the recorded reason and compare similar tasks before inferring any benefit. Add a missing regression case to a future suite. Test a policy revision separately and have an owner review it before adoption. The command reads evaluations only.
+
 ## A manual run
 
 From the project root, in a fresh shell, run the following once. The example uses the supplied To-Do app. Set REVIEW_PUBLIC_KEY to a trusted Ed25519 public key **before init** only for signed mode.
@@ -17,7 +50,7 @@ node src/cli.mjs init "$R" "$R/task.json" example/adapter.mjs
 node src/cli.mjs next "$R"
 ```
 
-A trusted operator owns the CLI. Follow the returned stage. For agent stages pipe a JSON object into `node src/cli.mjs record "$R" ROLE`. Query next after each step. Supply a fresh context per role. Use one response per reviewer and preserve every objection.
+A trusted operator owns the CLI. Follow the returned stage. For agent stages pipe a JSON object into `node src/cli.mjs record "$R" ROLE`. Query next after each step. For recommendations, use the choose command above at intake. Supply a fresh context per role. Use one response per reviewer and preserve every objection.
 
 | Stage | Operator action |
 | --- | --- |
@@ -34,7 +67,7 @@ Optional tokens must be measured. A first plan with an effective tier of none sk
 
 ## Automated dispatch
 
-After init, run `node src/cli.mjs drive "$R" example/adapter.mjs /path/to/transport.mjs`. Export `invoke(context, workDirectory)` from a trusted local module. It returns one flat object or a promise. The context includes request, role, name, format and stage-specific inputs. A reviewer returns only accept and why. Handoff binds the response to the pending candidate and reviewer slot. [The launcher](example/launch.mjs) wraps [a transport factory](benchmark/agent.mjs). For a compatible authenticated CLI set AGENT_CLI and AGENT_MODEL, then use example/launch.mjs as the last argument. Check permissions and usage limits before running it. See [driver tests](test/drive.test.mjs) for a local fixture.
+After any pending choice, run `node src/cli.mjs drive "$R" example/adapter.mjs /path/to/transport.mjs`. Export `invoke(context, workDirectory)` from a trusted local module. It returns one flat object or a promise. The context includes request, role, name, format and stage-specific inputs. A reviewer returns only accept and why. Handoff binds the response to the pending candidate and reviewer slot. [The launcher](example/launch.mjs) wraps [a transport factory](benchmark/agent.mjs). For a compatible authenticated CLI set AGENT_CLI and AGENT_MODEL, then use example/launch.mjs as the last argument. Check permissions and usage limits before running it. See [driver tests](test/drive.test.mjs) for a local fixture.
 
 Launch a fresh process per call. Put time and permission limits in your transport. Allow writes only at build. Do not grant access to sibling state, reviewer keys, operator commands or unrelated files. Tools and filesystem permissions depend on your host. A local read-only flag alone does not enforce confidentiality. For stronger boundaries use isolated copies or containers. Names identify slots, not authenticated individuals.
 

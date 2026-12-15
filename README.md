@@ -1,5 +1,7 @@
 # Handoff by Turnstone
 
+**Minimize total engineering effort while preserving correctness, appropriate human judgment and confidence in the result.**
+
 A one-line change hides completed tasks from Active. The checks pass. What happens to keyboard focus when the checkbox disappears?
 
 That question is easy to lose in a long execution log. The work of reconstructing intent, evidence and unresolved decisions is **comprehension debt**. Handoff is a small local workflow that puts those decisions at the top of a portable review.
@@ -19,46 +21,54 @@ npm run demo
 
 Open `reports/active.review.html` and expand the diff, verification details or execution path. Compare `reports/active.eval.json` with `reports/comparison.json`. The generated demo uses labeled reconstructions. To capture the browser version, install Playwright locally and its Chromium browser, then run `node example/capture.mjs RUN_ROOT/active` using the directory printed by the demo. Open `reports/active.browser.html` for the result.
 
-## How it works
+## Choose the effort before dispatch
+
+Tell Handoff what kind of work this is and set the minimum checks your project requires. The controller recommends implementation effort, independent roles and verification separately. Counts below assume a clean first pass and one reviewer when required. Each call starts a fresh context.
+
+| Task kind | Effort | Roles | Calls | Checks | Builds |
+| --- | --- | --- | ---: | --- | ---: |
+| Explain existing behavior | Low | Answer | 1 | NONE | 0 |
+| Refactor a small function | Low | Implement, review | 2 | TEST-ONLY | 1 |
+| Change a visible label | Medium | Implement, review | 2 | LIGHT | 1 |
+| Fix a regression | Medium | Implement, review | 2 | FULL | 2 |
+| Change architecture or critical behavior | High | Plan, challenge, implement, review, evaluate | 5 | FULL | 1 |
+
+A regression needs evidence from two versions. A new feature needs a candidate acceptance check. An explanation gets one call only when the operator allows an answer, the files stay unchanged and no reviewer roster or signing key requires review. The controller records missing independent assessment as unknown. Extra reviewers, retries and scope changes add work.
+
+Use **guided** to decide on every request, **adaptive** to pause on architecture and critical behavior, or **autonomous** to follow the recommendation within the same safeguards. A routing choice can never approve or ship a change. Tasks without a mode and kind keep the original workflow.
+
+[Inspect a guided recommendation](https://turnstone-tech-llc.github.io/handoff/intake.html) or [try the CLI](AGENTS.md#choose-a-route). The sample regression uses three reviewers to illustrate disagreement.
+
+## Follow the evidence
 
 ```mermaid
 flowchart LR
-  I[Request and context] --> P[Plan and criteria]
-  P -->|low risk| B[Implement or answer]
-  P --> S[Skeptic]
-  S -->|revise| P
-  S -->|accept plan| B
-  B --> V{Verify}
-  V -->|risk rose| S
-  S -->|accept wider scope| V
-  V -->|failed| B
-  V -->|met| R[Independent review]
-  R -->|revise| B
-  R --> E[Evaluate] --> H[Human handoff]
+  I[Request and risk] --> P[Recommend effort, roles and checks]
+  P --> G{Operator or policy}
+  G -->|Discuss or adjust| P
+  G -->|Proceed| B[Plan when needed, then implement]
+  B --> V{Verify actual changes}
+  V -->|Scope grew| S[Challenge the change] --> V
+  V -->|Failed| B
+  V -->|Change passes| R[Independent review]
+  V -->|Eligible unchanged answer| E[Evaluate]
+  R -->|Revise| B
+  R -->|Supported| E --> H[Human handoff]
+  H --> T[Look for repeated problems]
+  T --> X[Propose a separate experiment]
 ```
 
-A local controller selects the highest tier required by the task, plan and actual edits. Three plan attempts or three change attempts without success stop the run. Reviewers see the request, criteria, diff and evidence. A majority can advance a proposal while a minority objection stays visible.
+Planning and implementation each have a three-attempt limit. The highest applicable floor wins. Probes share one frozen model per snapshot within a verification pass. A strict majority can advance a proposal, and the report preserves minority objections. The default endpoint is an unsigned review. Signed decisions require a separately controlled reviewer key pinned at intake.
 
-| Floor | Example request | Checks in the supplied adapter |
-| --- | --- | --- |
-| NONE | Explain how the filters work. | No build. An answer can leave the files untouched. |
-| TEST-ONLY | Simplify how we count remaining tasks. | Count the unfinished items. |
-| LIGHT | Rename Today to Studio tasks. | Also check All and the exact label when expectedLabel is set. |
-| FULL | Completed tasks shouldn't show up under Active. | Also reproduce the original symptom and verify the fix. For a new feature use candidate acceptance instead. |
+Run `node src/cli.mjs trends .runs/team/*/eval.json` on a set of finished runs. Inspect cases where repeated objections, incomplete checks or high coordination costs suggest a better approach. Test one proposed change on fresh tasks. A person decides whether to adopt it. Evaluations never change the policy being evaluated.
 
-A build here evaluates the small list module. Each probe shares a frozen result for the same content within that pass. The negative control leaves the bug in place. Its count passes and its Active check fails.
+## Adapt it
 
-## Use it with a project
-
-Start with [one manual run](AGENTS.md). Pick a small source folder and wire [the adapter](example/adapter.mjs) to your existing checks. Use the CLI one step at a time or connect [the driver](src/drive.mjs) to your own role launcher. Keep expensive checks proportional to the change.
-
-For a routine task with settled criteria, [supply them at intake](AGENTS.md#short-path-for-routine-work). A clean explanation can take two calls, one to answer and one to review. A code change still goes through verification.
-
-The default endpoint is a review, with no recorded approval. Teams that need signed decisions can pin a reviewer key at intake. Handoff never merges or deploys. It assumes trusted local code and protected state. Run directories include raw diffs and may contain sensitive information.
+Start with [a manual run](AGENTS.md), wire the [adapter](example/adapter.mjs) to your checks and connect the [driver](src/drive.mjs) to an existing role launcher. Keep the controller, state and checks outside the writer's reach. Reports contain raw diffs. Keep real runs private.
 
 ## What did the experiment show?
 
-Direct execution was faster in 8 of 8 pairs. Handoff took 4.18× the summed elapsed time on these small requests. It reached human handoff in 5 of 8 runs. A review record can expose risks, but we have yet to measure whether it saves people time. See [all 24 live executions and their limitations](benchmark/README.md).
+Across five small requests, adaptive Handoff used 12 agent calls versus 26 for the previous workflow. It took 44% less total elapsed time, yet still took 53% longer than direct execution. One refactor passed the checks and stalled in review. [See why and repeat the comparison](benchmark/ADAPTIVE.md). We have yet to measure whether reviewers save time or make better decisions.
 
 ## License
 

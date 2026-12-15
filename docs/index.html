@@ -70,18 +70,19 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
 @media print{footer,nav{display:none}aside,figure,li{break-inside:avoid}.diff{white-space:pre-wrap;max-height:none}}
 </style></head>
   <body><header class="spread"><b>Handoff</b><small>Scripted demo · Read-only snapshot</small></header>
-  <main>
-    <div class="spread status"><b class="">Awaiting human review</b>
+  <main><div class="spread status"><b class="">Awaiting human review</b>
       <small>Verification · full · 500d0ba8c6cc</small>
     </div>
     <h1>Keep completed tasks out of Active</h1>
     <p class="passed">✓ 4 checks met expectations · Bug reproduced on the original</p>
+    <small>First pass · medium effort · 4 calls planned</small>
     <aside aria-label="Review focus">
 
     <b class="eyebrow">Decision needed</b><h2>Should the focus issue block this change?</h2>
     <p><b>Chromium observation</b> Pressing Space left keyboard focus on the page body in both versions.</p>
     <p><b class="caution">Coverage gap</b> Focus after removal</p>
     <p>2 of 3 reviewers support the proposal. <b class="caution">Accessibility disagreed.</b> Replacing the list may lose focus. Test keyboard navigation before shipping.</p>
+
 
     <p><b>Next</b> Add a keyboard-only completion scenario.</p>
     <details><summary>Review notes</summary><p><b>Focus</b> When a task disappears, where does keyboard focus go?</p></details>
@@ -137,63 +138,68 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
     <details><summary>Evaluation <small>Coverage gap</small></summary><p>The regression check distinguishes the versions. It says nothing about focus.</p></details>
     <details><summary>Human decision <small>Unsigned</small></summary>
       <p>No signed decision recorded.</p>
-      <p>Handoff only. No reviewer key was pinned. Dissent requires explicit override or rejection. This snapshot cannot sign or release changes.</p>
+      <p>Handoff only. No reviewer key was pinned. Accept, request changes or decline outside this report. This snapshot cannot sign or release changes.</p>
     </details>
     <section id="history">
     <h2>Run history</h2>
-    <p>1 change attempt · 0 failed verifications · 0 retries</p>
+    <p>1 attempt · 0 failed verifications · 0 retries</p>
 
-    <nav aria-label="Execution path"><a class="" href="#step0">plan</a> <a class="" href="#step1">skeptic</a> <a class="" href="#step2">build</a> <a class="" href="#step3">verify</a> <a class="" href="#step4">review</a> <a class="" href="#step5">eval</a> <b>Awaiting human review</b></nav>
+    <nav aria-label="Execution path"><a class="" href="#step0">plan (controller)</a> <a class="" href="#step1">build</a> <a class="" href="#step2">verify</a> <a class="" href="#step3">review</a> <a class="" href="#step4">eval</a> <b>Awaiting human review</b></nav>
+    <details><summary>Routing · adaptive<small>Selected · medium effort · 4 calls planned</small></summary>
+    <b>Recommended first pass</b><p><b>medium effort</b> · full verification · 4 calls · 2 builds</p>
+    <p>Implementer → 3 independent reviewers</p><p><b>Why</b> Reproduce the symptom on the base and check the fix. Keep independent review for changes, requested reviewers and signed decisions.</p><p><b>policy · accept</b> Within adaptive policy.</p>
+
+    <small>Estimates exclude retries and escalations. The run history records what happened.</small>
+  </details>
+    <details><summary>Execution cost <small>Call totals unknown</small></summary>
+    <p><b>Tokens</b> unknown input · unknown output · unknown cached</p>
+
+    <p>Call records are incomplete or unavailable. Role events alone cannot establish total usage.</p>
+    <ul><li><b>Implementer</b> <small>Usage unknown</small><p>Submissions · 1</p></li><li><b>Reviewer · Behavior</b> <small>Usage unknown</small><p>Objections · 0 of 1</p></li><li><b>Reviewer · Data</b> <small>Usage unknown</small><p>Objections · 0 of 1</p></li><li><b>Reviewer · Accessibility</b> <small>Usage unknown</small><p>Objections · 1 of 1</p></li><li><b>Evaluator</b> <small>Usage unknown</small><p>Verification fit · too-light</p></li></ul>
+
+  </details><details><summary>What to try next <small>3 observations</small></summary>
+    <ul><li><p>The evaluator identified insufficient verification.</p><p><b>Experiment</b> Add a probe for the reported gap and see whether an incorrect candidate fails.</p></li><li><p>Reviewer objections across all attempts · 1</p><p><b>Experiment</b> Turn an objection into a failing example and compare the next panel’s votes.</p></li><li><p>Timing or token counts are incomplete.</p><p><b>Experiment</b> Capture per-call timing and token counts, including failures, before comparing routes.</p></li></ul>
+  </details>
     <details><summary>Run totals and identifiers</summary>
-      <p>0.260 s elapsed including waits · 2 builds · 4 checks · 0 retries · Tokens: unknown</p>
-      <small>Run b3c343ff-cfc8-414a-8c0f-302fb620893a<br>Base bf3c8ccb484217960e58d40863733191141edfab7577292729774d3efa07545d<br>Candidate 500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714
+      <p>0.190 s elapsed including waits · 2 builds · 4 checks · Tokens: unknown</p>
+      <small>Run a6959f4e-d826-46e3-bb94-52d92afa5543<br>Base bf3c8ccb484217960e58d40863733191141edfab7577292729774d3efa07545d<br>Candidate 500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714
       <br>Task minimum full · Planned full
       </small>
     </details>
     <details id="step0">
-      <summary>1. plan  <small> 0.043 s</small></summary>
+      <summary>1. plan  <small> 0.000 s</small></summary>
       <pre>{
   &quot;stage&quot;: &quot;plan&quot;,
   &quot;attempt&quot;: 0,
-  &quot;at&quot;: 1797368599027,
-  &quot;ms&quot;: 43,
-  &quot;note&quot;: &quot;The list ignored the selected filter. The counter was already correct.&quot;,
-  &quot;tokens&quot;: null,
+  &quot;at&quot;: 1797370241839,
+  &quot;ms&quot;: 0,
+  &quot;source&quot;: &quot;controller&quot;,
   &quot;criteria&quot;: &quot;Show only unfinished tasks in Active. Keep every task in All, in its original order.&quot;,
+  &quot;note&quot;: &quot;Use the supplied request and criteria.&quot;,
   &quot;recommended&quot;: &quot;full&quot;,
-  &quot;effective&quot;: &quot;full&quot;
+  &quot;effective&quot;: &quot;full&quot;,
+  &quot;tokens&quot;: 0
 }</pre>
     </details><details id="step1">
-      <summary>2. skeptic  <small> 0.040 s</small></summary>
-      <pre>{
-  &quot;stage&quot;: &quot;skeptic&quot;,
-  &quot;attempt&quot;: 0,
-  &quot;at&quot;: 1797368599067,
-  &quot;ms&quot;: 40,
-  &quot;note&quot;: &quot;When a task disappears, where does keyboard focus go?&quot;,
-  &quot;tokens&quot;: null,
-  &quot;accept&quot;: true
-}</pre>
-    </details><details id="step2">
-      <summary>3. build  · attempt 1 <small> 0.043 s</small></summary>
+      <summary>2. build  · attempt 1 <small> 0.044 s</small></summary>
       <pre>{
   &quot;stage&quot;: &quot;build&quot;,
   &quot;attempt&quot;: 1,
-  &quot;at&quot;: 1797368599110,
-  &quot;ms&quot;: 43,
+  &quot;at&quot;: 1797370241883,
+  &quot;ms&quot;: 44,
   &quot;note&quot;: &quot;Filter at display time. Leave the stored list and counter alone.&quot;,
   &quot;tokens&quot;: null,
   &quot;cause&quot;: &quot;The list ignored the selected filter. The counter was already correct.&quot;,
   &quot;focus&quot;: &quot;When a task disappears, where does keyboard focus go?&quot;
 }</pre>
-    </details><details id="step3">
-      <summary>4. verify  · attempt 1 <small> 0.049 s</small></summary>
+    </details><details id="step2">
+      <summary>3. verify  · attempt 1 <small> 0.052 s</small></summary>
       <pre>{
   &quot;stage&quot;: &quot;verify&quot;,
   &quot;attempt&quot;: 1,
   &quot;candidate&quot;: &quot;500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714&quot;,
-  &quot;at&quot;: 1797368599159,
-  &quot;ms&quot;: 49,
+  &quot;at&quot;: 1797370241935,
+  &quot;ms&quot;: 52,
   &quot;level&quot;: &quot;full&quot;,
   &quot;diff&quot;: &quot;diff --git a/base/list.js b/work/list.js\nindex 2dfc398..27e44dd 100644\n--- a/base/list.js\n+++ b/work/list.js\n@@ -2,6 +2,6 @@ function remaining(items) {\n   return items.filter(item =&gt; item.done === false).length\n }\n function visible(items, active) {\n-  return items\n+  return active ? items.filter(item =&gt; !item.done) : items\n }\n const label = 'Today'\n&quot;,
   &quot;answer&quot;: false,
@@ -290,14 +296,14 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
     }
   ]
 }</pre>
-    </details><details id="step4">
-      <summary>5. review  · attempt 1 <small> 0.042 s</small></summary>
+    </details><details id="step3">
+      <summary>4. review  · attempt 1 <small> 0.047 s</small></summary>
       <pre>{
   &quot;stage&quot;: &quot;review&quot;,
   &quot;attempt&quot;: 1,
   &quot;candidate&quot;: &quot;500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714&quot;,
-  &quot;at&quot;: 1797368599201,
-  &quot;ms&quot;: 42,
+  &quot;at&quot;: 1797370241982,
+  &quot;ms&quot;: 47,
   &quot;note&quot;: &quot;When a task disappears, where does keyboard focus go?&quot;,
   &quot;tokens&quot;: null,
   &quot;votes&quot;: [
@@ -318,14 +324,14 @@ footer{margin-top:22px;padding-top:12px;border-top:1px solid var(--line)}
     }
   ]
 }</pre>
-    </details><details id="step5">
-      <summary>6. eval  · attempt 1 <small> 0.043 s</small></summary>
+    </details><details id="step4">
+      <summary>5. eval  · attempt 1 <small> 0.047 s</small></summary>
       <pre>{
   &quot;stage&quot;: &quot;eval&quot;,
   &quot;attempt&quot;: 1,
   &quot;candidate&quot;: &quot;500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714&quot;,
-  &quot;at&quot;: 1797368599244,
-  &quot;ms&quot;: 43,
+  &quot;at&quot;: 1797370242029,
+  &quot;ms&quot;: 47,
   &quot;note&quot;: &quot;The regression check distinguishes the versions. It says nothing about focus.&quot;,
   &quot;tokens&quot;: null,
   &quot;fit&quot;: &quot;too-light&quot;,
