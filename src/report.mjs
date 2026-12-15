@@ -358,6 +358,7 @@ export function render(s, images = [], focusResults = []) {
   return page(
     task,
     `${status}
+    ${gate.reviewReason ? paragraph('Review route', gate.reviewReason) : ''}
     ${blocked ? blockedSummary(latest, gate, failure, start < 0) : verdict(gate, decision)}
     ${s.selection ? `<small>First pass · ${h(s.selection.effort)} effort · ${count(s.selection.calls, 'call')} planned${s.calls?.length ? ' · ' + count(s.calls.length, 'call') + ' recorded' : ''}</small>` : ''}
     ${attention({ focus: build.focus, ev, votes, dissent, failure: blocked ? '' : failure, stage, focusResults, pinned: task.reviewerKey, answer: gate.answer })}

@@ -6,6 +6,7 @@ const efforts = ['low', 'medium', 'high']
 const defaults = {
   explain: ['none', 'low', 'An unchanged explanation needs no build.'],
   refactor: ['test-only', 'low', 'Test that the refactor preserves behavior.'],
+  feature: ['light', 'medium', 'Check the new behavior and existing functionality.'],
   visual: ['light', 'medium', 'Smoke check the visible change alongside tests.'],
   regression: ['full', 'medium', 'Reproduce the symptom on the base and check the fix.'],
   architecture: ['full', 'high', 'Challenge the design and its wider impact before implementation.'],
@@ -14,7 +15,7 @@ const defaults = {
 
 // Estimates cover a clean first pass. Actual changes can add checks and roles.
 export function recommend(task, adjustments = {}) {
-  assert(['guided', 'adaptive', 'autonomous'].includes(task.mode), 'invalid mode')
+  assert(['guided', 'adaptive', 'autonomous', 'dynamic'].includes(task.mode), 'invalid mode')
   assert(typeof task.kind === 'string' && Object.hasOwn(defaults, task.kind), 'invalid kind')
   if (task.kind === 'regression') assert(task.regression, 'regression requires regression: true')
   if (task.allowAnswer) assert(task.kind === 'explain', 'answers require explain')
@@ -30,7 +31,9 @@ export function recommend(task, adjustments = {}) {
   assert(tiers.includes(level) && highest(level, floor) === level, 'below verification floor')
   assert(efforts.indexOf(effort) >= efforts.indexOf(effortFloor), 'below effort floor')
   assert(typeof skeptic === 'boolean' && (skeptic || !planned), 'skeptic required')
-  const reviewRequired = !task.allowAnswer || level !== 'none' || !!task.reviewers || !!task.reviewerKey
+  const conditional = task.mode === 'dynamic' && !planned && !skeptic && !task.allowAnswer && level !== 'none'
+  const reviewRequired =
+    !!task.reviewers || !!task.reviewerKey || (!conditional && (!task.allowAnswer || level !== 'none'))
   const { review = reviewRequired } = adjustments
   assert(typeof review === 'boolean' && (review || !reviewRequired), 'review required')
 
@@ -44,7 +47,9 @@ export function recommend(task, adjustments = {}) {
   if (review) {
     roles.push(...Array(task.reviewers?.length ?? 1).fill('review'))
     reasons.push('Keep independent review for changes, requested reviewers and signed decisions.')
-  } else reasons.push('Any edit restores independent review.')
+  } else if (conditional)
+    reasons.push('Skip review only if the adapter clears the scope and all checks pass on the first attempt.')
+  else reasons.push('Any edit restores independent review.')
   if (planned) roles.push('eval')
   return {
     effort,

@@ -39,6 +39,7 @@ export async function drive(s, dir, adapter, invoke) {
           const gate = s.events.findLast((e) => e.evidence)
           context.evidence = gate.evidence
           context.level = gate.level
+          if (gate.reviewReason) context.reviewReason = gate.reviewReason
           if (gate.answer) context.answer = s.events.findLast((e) => e.stage === 'build').note
         }
         if (role === 'eval') {

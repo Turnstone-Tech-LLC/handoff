@@ -89,7 +89,7 @@ export function start(task, base) {
     state.stage = 'intake'
     if (
       task.mode === 'autonomous' ||
-      (task.mode === 'adaptive' && !state.recommendation.roles.includes('plan'))
+      (['adaptive', 'dynamic'].includes(task.mode) && !state.recommendation.roles.includes('plan'))
     )
       route(state, { action: 'accept', reason: 'Within ' + task.mode + ' policy.' }, 'policy')
   } else if (task.presetCriteria) {
@@ -344,6 +344,7 @@ export function check(s, base, work, adapter) {
     const pass = result.ok === want && (want || artifact.reproduced)
     evidence.push({ ...artifact, ref: hash(JSON.stringify(artifact)), pass })
   }
+  let verifiedOnly = false
   try {
     if (level !== 'none') probe(b, 'test')
     if (['light', 'full'].includes(level)) probe(b, 'smoke')
@@ -353,7 +354,24 @@ export function check(s, base, work, adapter) {
         probe(b, 'regression')
       } else probe(b, 'acceptance')
     }
-    assertPinned(s, base, work)
+    if (s.task.mode === 'dynamic' && evidence.every((x) => x.pass) && !answer) {
+      let reason
+      if (s.selection.roles.includes('review') || s.task.allowAnswer)
+        reason = 'Independent review required at intake or after editing an answer.'
+      else if (s.attempts !== 1 || s.plans !== 1) reason = 'Review required after rework.'
+      else if (level !== s.selection.level || s.events.some((e) => e.raised))
+        reason = 'Review required after risk escalation.'
+      else if (!evidence.length || typeof adapter.reviewReason !== 'function')
+        reason = 'No trusted scope clearance.'
+      else {
+        reason = adapter.reviewReason(Object.freeze(changed), task, Object.freeze(b.files))
+        if (reason !== null) required(reason)
+        verifiedOnly = reason === null
+      }
+      assertPinned(s, base, work)
+      gate.reviewReason = reason ?? 'Trusted scope cleared and all first-pass checks passed.'
+      gate.route = verifiedOnly ? 'human' : 'review'
+    } else assertPinned(s, base, work)
   } catch (error) {
     move(s, 'blocked', {
       ...gate,
@@ -368,15 +386,19 @@ export function check(s, base, work, adapter) {
   const pass = evidence.every((x) => x.pass)
   const directAnswer =
     answer && s.selection && !s.selection.roles.includes('review') && s.plans === 1 && s.attempts === 1
-  const next = directAnswer ? 'eval' : 'review'
+  const next = directAnswer || verifiedOnly ? 'eval' : 'review'
   move(s, pass ? next : retry(s), { ...gate, pass, builds: cache.size, evidence })
-  if (directAnswer && pass) {
+  if ((directAnswer || verifiedOnly) && pass) {
     move(s, 'human', {
       source: 'controller',
       fit: 'unknown',
-      note: 'An unchanged answer went directly to the reader.',
-      gap: 'No independent reviewer or evaluator checked the answer.',
-      next: 'Compare the explanation with the original request and source.',
+      note: verifiedOnly ? gate.reviewReason : 'An unchanged answer went directly to the reader.',
+      gap: verifiedOnly
+        ? 'Deterministic checks only. No independent reviewer assessed this change.'
+        : 'No independent reviewer or evaluator checked the answer.',
+      next: verifiedOnly
+        ? 'Compare the diff and evidence with the request before accepting the change.'
+        : 'Compare the explanation with the original request and source.',
     })
   }
 }
