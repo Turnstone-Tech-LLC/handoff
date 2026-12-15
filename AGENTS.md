@@ -26,8 +26,16 @@ node src/cli.mjs next "$R"
 
 - `accept` uses the recommendation. `discuss` records a question and leaves the run paused. `stop` closes it as blocked. Only `adjust` accepts changes to `effort`, `level`, `skeptic` or `review`. Mandatory floors, required reviews and protected panels remain in force.
 - `guided` pauses every time. `adaptive` pauses on `architecture` and `critical` tasks. `autonomous` selects the policy recommendation even for those tasks and retains their checks. Records distinguish policy choices from operator input. A trusted operator controls the CLI. A choice is neither authenticated identity nor approval.
-- Use `explain` with `allowAnswer:true` and `minimum:"none"` for an answer. An edit restores review. Other kinds are `refactor`, `visual`, `regression` (requires `regression:true`), `architecture` and `critical`. A FULL regression requires exact reproduction. Set `regression:true` alongside a critical kind for a high-risk bug. Higher adapter floors trigger skepticism before probes.
+- Use `explain` with `allowAnswer:true` and `minimum:"none"` for an answer. An edit restores review. Other kinds are `feature` (LIGHT by default), `refactor`, `visual`, `regression` (requires `regression:true`), `architecture` and `critical`. A FULL regression requires exact reproduction. Set `regression:true` alongside a critical kind for a high-risk bug. Higher adapter floors trigger skepticism before probes.
 - An optional `models` object maps low, medium and high effort to installed model names. The example launcher uses the selected name or AGENT_MODEL. A custom launcher receives `invoke(context, workDirectory, measure, selection)`. Use `measure({model, effort, input, output, cached})` for provider usage, including failed calls when available. Omit unknown values. The driver times each call. A model name records what was requested, not proof of provider execution.
+
+### Dynamic review
+
+Set `mode` to `dynamic` for conditional review. For example, use `{"mode":"dynamic","kind":"feature","minimum":"full"}` alongside the title and intent. For critical or architectural work, an operator must choose a route before planning. A pinned key or explicit reviewer list always preserves review.
+
+The trusted adapter may implement a synchronous `reviewReason(changedPaths, task, candidateFiles)`. Return exactly `null` to clear a first-pass edit for unsigned handoff, or a nonempty reason to dispatch a reviewer. The adapter is part of the trust boundary. Keep its checks and routing rules outside the editable tree. Consider changes to tests, shared interfaces, unresolved product choices and the limits of your checks. A path allowlist alone cannot establish correctness.
+
+Missing hooks require review. Invalid responses and exceptions block execution. A failed check returns to implementation within the attempt limit. Review remains mandatory after rework or a higher verification tier. An edit to an answer-only request also restores review. See `verification[].reviewReason` and `verification[].route` in eval.json for successful dynamic edit decisions. Skipped independent assessment stays unknown. The controller cannot decide an unresolved product rule for you.
 
 ### Review recurring costs
 
