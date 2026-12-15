@@ -1,0 +1,120 @@
+{
+  "run": "f55f0bef-cf21-4a7b-98dc-3a7ddf855949",
+  "candidate": "500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714",
+  "stage": "human",
+  "builds": 2,
+  "checks": 4,
+  "retries": 0,
+  "ms": 584,
+  "tokens": null,
+  "assessment": {
+    "stage": "eval",
+    "at": 1797366517928,
+    "ms": 85,
+    "note": "The regression check distinguishes the versions. It says nothing about focus.",
+    "tokens": null,
+    "fit": "too-light",
+    "gap": "Focus after removal",
+    "next": "Add a keyboard-only completion scenario."
+  },
+  "verification": [
+    {
+      "stage": "verify",
+      "at": 1797366517746,
+      "ms": 103,
+      "level": "full",
+      "pass": true,
+      "builds": 2,
+      "candidate": "500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714",
+      "evidence": [
+        {
+          "source": "500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714",
+          "key": "test",
+          "observed": true,
+          "expected": true,
+          "detail": "Remaining: 2 / expected 2",
+          "view": null,
+          "ref": "09c7efe7be4aeb7218458e0ca161fc1d73710d19dd78b6a2e1f8ec11693ddbfa",
+          "pass": true
+        },
+        {
+          "source": "500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714",
+          "key": "smoke",
+          "observed": true,
+          "expected": true,
+          "detail": "Today · All shows 3 items",
+          "view": {
+            "title": "Today",
+            "filter": "All",
+            "items": [
+              {
+                "title": "Book the studio",
+                "done": false
+              },
+              {
+                "title": "Send proofs",
+                "done": true
+              },
+              {
+                "title": "Collect prints",
+                "done": false
+              }
+            ]
+          },
+          "ref": "7b82b6a92edc90de235d6faf3c1f5f245a44977fc84b365f22636b136f764525",
+          "pass": true
+        },
+        {
+          "source": "bf3c8ccb484217960e58d40863733191141edfab7577292729774d3efa07545d",
+          "key": "regression",
+          "observed": false,
+          "expected": false,
+          "detail": "Active shows Book the studio, Send proofs, Collect prints",
+          "view": {
+            "title": "Today",
+            "filter": "Active",
+            "items": [
+              {
+                "title": "Book the studio",
+                "done": false
+              },
+              {
+                "title": "Send proofs",
+                "done": true
+              },
+              {
+                "title": "Collect prints",
+                "done": false
+              }
+            ]
+          },
+          "ref": "762936c78198d227fea40d30d1c1e7684d1b05973ad4c75a4451de2f8b4f7569",
+          "pass": true
+        },
+        {
+          "source": "500d0ba8c6cc412d91fe04636744fd33f79887ccbdda2858008001d6ef98a714",
+          "key": "regression",
+          "observed": true,
+          "expected": true,
+          "detail": "Active shows Book the studio, Collect prints",
+          "view": {
+            "title": "Today",
+            "filter": "Active",
+            "items": [
+              {
+                "title": "Book the studio",
+                "done": false
+              },
+              {
+                "title": "Collect prints",
+                "done": false
+              }
+            ]
+          },
+          "ref": "995f0ded3f0c255863760117e1580fec4ad422fcadb86b3617262c2bca278939",
+          "pass": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "run": "7c8844d5-6049-4d78-9e2b-543636173bc8",
+  "candidate": "da735f95e68785860ed81d6f5778ffc803b3ce70356ceed8471d71a048f6a164",
+  "stage": "human",
+  "builds": 0,
+  "checks": 0,
+  "retries": 0,
+  "ms": 558,
+  "tokens": null,
+  "assessment": {
+    "stage": "eval",
+    "at": 1797366515778,
+    "ms": 112,
+    "note": "Narrow scope; no extra build requested.",
+    "tokens": null,
+    "fit": "appropriate",
+    "gap": "No browser coverage",
+    "next": "Keep the same tier unless scope expands."
+  },
+  "verification": [
+    {
+      "stage": "verify",
+      "at": 1797366515560,
+      "ms": 141,
+      "level": "none",
+      "pass": true,
+      "builds": 0,
+      "candidate": "da735f95e68785860ed81d6f5778ffc803b3ce70356ceed8471d71a048f6a164",
+      "evidence": []
+    }
+  ]
+}

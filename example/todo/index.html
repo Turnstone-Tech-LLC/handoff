@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Daylist</title>
+<style>body{font:16px system-ui;background:#f1f3f5;margin:8vh auto;max-width:400px;padding:20px}main{background:white;padding:24px;border-radius:20px}label{display:block;padding:14px 0;border-bottom:1px solid #eee}button{border:none;padding:8px 16px;border-radius:20px}button[aria-pressed=true]{background:#194e46;color:white}input{accent-color:#194e46}label:has(:checked){text-decoration:line-through;color:#777}</style>
+<main><h1></h1><button>All</button> <button>Active</button><section></section><p></p></main>
+<script src="list.js"></script>
+<script>
+const items=['Book the studio','Send proofs','Collect prints'].map((title,i)=>({title,done:i===1}))
+const buttons=document.querySelectorAll('button')
+function draw(active){
+  document.querySelector('h1').textContent=label
+  buttons.forEach((b,i)=>{b.onclick=()=>draw(!!i);b.setAttribute('aria-pressed',String(!!i===active))})
+  const list=document.querySelector('section')
+  list.replaceChildren()
+  for(const item of visible(items,active)){
+    const row=document.createElement('label'),box=document.createElement('input')
+    box.type='checkbox';box.checked=item.done
+    box.onchange=()=>{item.done=box.checked;draw(active)}
+    row.append(box,' ',item.title);list.append(row)
+  }
+  document.querySelector('p').textContent=remaining(items)+' remaining'
+}
+draw(false)
+</script>
