@@ -1,36 +1,47 @@
-import {metrics} from './controller.mjs'
+import { metrics } from './controller.mjs'
 
-const h = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;')
-  .replaceAll('>','&gt;').replaceAll('"','&quot;')
-const short = id => h(id?.slice(0,12))
-const paragraph = (label,text) => text ? `<p><b>${h(label)}</b> ${h(text)}</p>` : ''
+const h = (value) =>
+  String(value ?? '')
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+const short = (id) => h(id?.slice(0, 12))
+const paragraph = (label, text) => (text ? `<p><b>${h(label)}</b> ${h(text)}</p>` : '')
 const stageNames = {
-  plan:'Planning', skeptic:'Checking the plan', build:'Change requested',
-  verify:'Awaiting verification', review:'Awaiting recommendations', eval:'Awaiting evaluation',
-  human:'Awaiting human review', blocked:'Blocked', approved:'Approved', rejected:'Rejected'
+  plan: 'Planning',
+  skeptic: 'Checking the plan',
+  build: 'Change requested',
+  verify: 'Awaiting verification',
+  review: 'Awaiting recommendations',
+  eval: 'Awaiting evaluation',
+  human: 'Awaiting human review',
+  blocked: 'Blocked',
+  approved: 'Approved',
+  rejected: 'Rejected',
 }
 
 function verdict(gate, decision) {
-  if (decision.signature) return paragraph(`Signed ${decision.action}.`,decision.reason)
+  if (decision.signature) return paragraph(`Signed ${decision.action}.`, decision.reason)
   if (!gate.pass) return ''
   const checks = gate.evidence ?? []
   if (!checks.length) return '<p>No checks required at this level.</p>'
-  const reproduced = checks.some(e=>e.key==='regression' && !e.expected && e.pass)
-  return `<p>${checks.length} ${checks.length===1?'check met':'checks met'} expectations${reproduced?' · Bug reproduced on the original':''}</p>`
+  const reproduced = checks.some((e) => e.key === 'regression' && !e.expected && e.pass)
+  return `<p>${checks.length} ${checks.length === 1 ? 'check met' : 'checks met'} expectations${reproduced ? ' · Bug reproduced on the original' : ''}</p>`
 }
 
-function attention({focus,ev,votes,dissent,failure}) {
+function attention({ focus, ev, votes, dissent, failure }) {
   if (!focus && !ev.fit && !votes.length && !failure) return ''
   return `<aside aria-label="Review focus">
     ${failure ? `<p class="failure">${h(failure)}</p>` : ''}
     ${focus ? `<h2>${h(focus)}</h2>` : ''}
-    ${ev.fit ? paragraph(`Coverage · ${ev.fit.replace('-', ' ')}.`,ev.gap) : ''}
-    ${votes.length ? `<p>${votes.length-dissent.length} of ${votes.length} in favor. ${dissent.map(v=>`<b>${h(v.name)} disagreed.</b> ${h(v.why)}`).join(' ')}</p>` : ''}
-    ${paragraph('Next',ev.next)}
+    ${ev.fit ? paragraph(`Coverage · ${ev.fit.replace('-', ' ')}.`, ev.gap) : ''}
+    ${votes.length ? `<p>${votes.length === 1 ? (dissent.length ? 'Reviewer objects.' : 'Reviewer supports the proposal.') : votes.length - dissent.length + ' of ' + votes.length + ' reviewers support the proposal.'} ${dissent.map((v) => `<b>${h(v.name)} disagreed.</b> ${h(v.why)}`).join(' ')}</p>` : ''}
+    ${paragraph('Next', ev.next)}
   </aside>`
 }
 
-function preview(e,image,base) {
+function preview(e, image, base) {
   const v = e.view
   const screenshot = image && /^[A-Za-z0-9+/=]+$/.test(image)
   if (!screenshot && !Array.isArray(v?.items)) return ''
@@ -38,122 +49,165 @@ function preview(e,image,base) {
   const content = screenshot
     ? `<img alt="${label} · ${h(v?.filter)}. ${h(e.detail)}" src="data:image/png;base64,${image}">`
     : `<article><div class="spread"><b>${h(v.title)}</b><span>${h(v.filter)}</span></div>
-      ${v.items.map(t=>`<div class="row">${t.done ? '✓ <s>'+h(t.title)+'</s>' : '○ '+h(t.title)}</div>`).join('')}</article>`
-  return `<figure><figcaption><b>${label}</b> ${short(e.source)}</figcaption>
+      ${v.items.map((t) => `<div class="row">${t.done ? '✓ <s>' + h(t.title) + '</s>' : '○ ' + h(t.title)}</div>`).join('')}</article>`
+  return `<figure><figcaption><b>${label}</b> ${screenshot ? 'Screenshot' : 'Check data'} · ${short(e.source)}</figcaption>
     ${content}
     <small>${screenshot ? 'Chromium screenshot · supplemental, outside signed record' : 'Reconstructed from check data · not a screenshot'}</small>
   </figure>`
 }
 
 function checkResult(e) {
-  const result = value => value ? 'pass' : 'fail'
+  const result = (value) => (value ? 'pass' : 'fail')
   const reproduction = e.expected ? '' : e.pass ? 'Bug reproduced' : 'Bug not reproduced'
   return `<li>
-    <b class="${e.pass ? '' : 'failure'}">${h(e.key)} · ${e.expected ? 'candidate' : 'base'}${reproduction ? ' · '+reproduction : ''}${e.pass ? '' : ' · mismatch'}</b>
+    <b class="${e.pass ? '' : 'failure'}">${h(e.key)} · ${e.expected ? 'candidate' : 'base'}${reproduction ? ' · ' + reproduction : ''}${e.pass ? '' : ' · mismatch'}</b>
     <p>${h(e.detail)}</p>
     <small>Expected ${result(e.expected)}, observed ${result(e.observed)} · Source ${short(e.source)} · Evidence ${short(e.ref)}</small>
   </li>`
 }
 
-function verification(gate,images,base) {
+function verification(gate, images, base) {
   const checks = gate.evidence ?? []
   if (!checks.length) {
     if (gate.pass) return ''
-    const state = gate.error ? 'Verification interrupted.' : gate.raised ? `Risk increased to ${h(gate.level)}. Checks pending.`
-      : gate.pass===false ? 'No checks ran.' : 'No checks recorded.'
+    const state = gate.error
+      ? 'Verification interrupted.'
+      : gate.raised
+        ? `Risk increased to ${h(gate.level)}. Checks pending.`
+        : gate.pass === false
+          ? 'No checks ran.'
+          : 'No checks recorded.'
     return `<p>${state}</p>`
   }
-  const views = checks.filter(x=>x.key==='regression' || (gate.level==='light' && Array.isArray(x.view?.items)))
-  return `<div class="views">${views.map(x=>{
-    const before = x.source===base
-    return preview(x,images[before ? 0 : 1],before)
-  }).join('')}</div>
-  <details${gate.pass===false?' open':''}><summary>Verification <small>${checks.filter(x=>x.pass).length} of ${checks.length} met expectations</small></summary>
+  const views = checks.filter(
+    (x) => x.key === 'regression' || (gate.level === 'light' && Array.isArray(x.view?.items)),
+  )
+  const before = views.find((x) => x.source === base)?.view?.items
+  const after = views.find((x) => x.source !== base)?.view?.items
+  const removed =
+    Array.isArray(before) && Array.isArray(after)
+      ? before.filter((row) => !after.some((item) => item.title === row.title)).map((row) => row.title)
+      : []
+  return `${removed.length ? paragraph('No longer shown', removed.join(', ')) : ''}<div class="views">${views
+    .map((x) => {
+      const before = x.source === base
+      return preview(x, images[before ? 0 : 1], before)
+    })
+    .join('')}</div>
+  <details${gate.pass === false ? ' open' : ''}><summary>Verification <small>${checks.filter((x) => x.pass).length} of ${checks.length} met expectations</small></summary>
     <ul>${checks.map(checkResult).join('')}</ul>
   </details>`
 }
 
 function changes(diff) {
   if (!diff) return ''
-  const lines = diff.split('\n').map(l=>`<span class="${l.startsWith('+')?'add':l.startsWith('-')?'del':''}">${h(l)}</span>`)
+  const lines = diff
+    .split('\n')
+    .map((l) => `<span class="${l.startsWith('+') ? 'add' : l.startsWith('-') ? 'del' : ''}">${h(l)}</span>`)
   return `<details><summary>Code changes</summary><pre class="diff" tabindex="0" aria-label="Source diff">${lines.join('\n')}</pre></details>`
 }
 
 function history(s) {
   const m = metrics(s)
-  const outcome = e => {
+  const outcome = (e) => {
     if (e.error) return 'error'
     if (e.raised) return 'higher risk'
-    if (e.pass===false || e.accept===false) return 'failed'
-    if (e.votes && e.votes.filter(v=>v.accept).length <= e.votes.length/2) return 'no majority'
+    if (e.pass === false || e.accept === false) return 'failed'
+    if (e.votes && e.votes.filter((v) => v.accept).length <= e.votes.length / 2) return 'no majority'
     return ''
   }
   return `<section id="history">
     <h2>Run history</h2>
-    <nav aria-label="Execution path">${s.events.map((e,i)=>{
-      const issue = outcome(e)
-      return `<a class="${issue?'failure':''}" href="#step${i}">${h(e.stage)}${issue?' · '+issue:''}</a> →`
-    }).join(' ')} <b>${h(s.stage)}</b></nav>
+    <nav aria-label="Execution path">${s.events
+      .map((e, i) => {
+        const issue = outcome(e)
+        return `<a class="${issue ? 'failure' : ''}" href="#step${i}">${h(e.stage)}${issue ? ' · ' + issue : ''}</a> →`
+      })
+      .join(' ')} <b>${h(s.stage)}</b></nav>
     <details><summary>Run totals and identifiers</summary>
-      <p>${h(m.ms??'unknown')} ms elapsed including waits · ${h(m.builds??'unknown')} builds · ${h(m.checks??'unknown')} checks · ${h(m.retries??'unknown')} retries · Tokens: ${h(m.tokens??'unknown')}</p>
-      <small>Run ${h(s.id)}<br>Base ${h(s.base)}<br>Candidate ${h(s.candidate??'unavailable')}
-      <br>Task minimum ${h(s.task.minimum)} · Planned ${h(s.level??'unknown')}
-      ${s.task.reviewerKey?'<br>Reviewer fingerprint '+h(s.task.reviewerKey):''}</small>
+      <p>${h(m.ms ?? 'unknown')} ms elapsed including waits · ${h(m.builds ?? 'unknown')} builds · ${h(m.checks ?? 'unknown')} checks · ${h(m.retries ?? 'unknown')} retries · Tokens: ${h(m.tokens ?? 'unknown')}</p>
+      <small>Run ${h(s.id)}<br>Base ${h(s.base)}<br>Candidate ${h(s.candidate ?? 'unavailable')}
+      <br>Task minimum ${h(s.task.minimum)} · Planned ${h(s.level ?? 'unknown')}
+      ${s.task.reviewerKey ? '<br>Reviewer fingerprint ' + h(s.task.reviewerKey) : ''}</small>
     </details>
-    ${s.events.map((e,i)=>`<details id="step${i}">
-      <summary>${i+1}. ${h(e.stage)} ${e.attempt ? ' · attempt '+h(e.attempt) : ''} <small>${h(outcome(e))} ${h(e.ms??'unknown')} ms</small></summary>
-      <pre>${h(JSON.stringify(e,null,2))}</pre>
-    </details>`).join('')}
+    ${s.events
+      .map(
+        (e, i) => `<details id="step${i}">
+      <summary>${i + 1}. ${h(e.stage)} ${e.attempt ? ' · attempt ' + h(e.attempt) : ''} <small>${h(outcome(e))} ${h(e.ms ?? 'unknown')} ms</small></summary>
+      <pre>${h(JSON.stringify(e, null, 2))}</pre>
+    </details>`,
+      )
+      .join('')}
   </section>`
 }
 
-export function render(s,images=[]) {
+export function render(s, images = [], focusResults = []) {
   // A new proposal invalidates all prior verification, recommendations and evaluation.
-  const start = s.events.findLastIndex(e=>e.stage==='build')
-  const attempt = start<0 ? [] : s.events.slice(start)
-  const last = stage => attempt.findLast(e=>e.stage===stage) ?? {}
-  const build = last('build'), gate = last('verify'), ev = last('eval'), decision = last('human')
-  const votes = last('review').votes ?? [], dissent = votes.filter(v=>!v.accept)
-  const plan = s.events.findLast(e=>e.stage==='plan') ?? {}
-  const {task} = s
+  const start = s.events.findLastIndex((e) => e.stage === 'build')
+  const attempt = start < 0 ? [] : s.events.slice(start)
+  const last = (stage) => attempt.findLast((e) => e.stage === stage) ?? {}
+  const build = last('build'),
+    gate = last('verify'),
+    ev = last('eval'),
+    decision = last('human')
+  const votes = last('review').votes ?? [],
+    dissent = votes.filter((v) => !v.accept)
+  const plan = s.events.findLast((e) => e.stage === 'plan') ?? {}
+  const { task } = s
   const latest = s.events.at(-1)
-  const failure = latest?.error || gate.reason || (gate.pass===false ? 'Verification failed. Inspect the mismatched checks below.'
-    : latest?.accept===false ? latest.note
-    : votes.length && dissent.length>=votes.length/2 ? 'The proposal did not receive a majority.' : '')
+  const failure =
+    latest?.error ||
+    gate.reason ||
+    (gate.pass === false
+      ? 'Verification failed. Inspect the mismatched checks below.'
+      : latest?.accept === false
+        ? latest.note
+        : votes.length && dissent.length >= votes.length / 2
+          ? 'The proposal did not receive a majority.'
+          : '')
   const stage = latest?.error ? 'blocked' : s.stage
-  const intent = task.intent!==task.title ? task.intent : ''
-  const criteria = [task.intent,task.title].includes(plan.criteria) ? '' : plan.criteria
-  const diff = gate.answer ? '' : gate.diff ?? (gate.candidate ? s.diff : '')
+  const intent = task.intent !== task.title ? task.intent : ''
+  const criteria = [task.intent, task.title].includes(plan.criteria) ? '' : plan.criteria
+  const diff = gate.answer ? '' : (gate.diff ?? (gate.candidate ? s.diff : ''))
   return `<!doctype html>
   <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
   <title>${h(task.title)} · Handoff</title><style>${css}</style></head>
-  <body><header class="spread"><b>Handoff</b><small>${task.demo?'Scripted demo · ':''}Read-only snapshot</small></header>
+  <body><header class="spread"><b>Handoff</b><small>${task.demo ? 'Scripted demo · ' : ''}Read-only snapshot</small></header>
   <main>
-    <div class="spread status"><b class="${['blocked','rejected'].includes(stage)?'failure':''}">${h(stageNames[stage]??stage)}</b>
-      <small>Verification · ${h(gate.level??s.level??task.minimum)}${gate.candidate ? ' · '+short(gate.candidate):''}</small>
+    <div class="spread status"><b class="${['blocked', 'rejected'].includes(stage) ? 'failure' : ''}">${h(stageNames[stage] ?? stage)}</b>
+      <small>Verification · ${h(gate.level ?? s.level ?? task.minimum)}${gate.candidate ? ' · ' + short(gate.candidate) : ''}</small>
     </div>
     <h1>${h(task.title)}</h1>
-    ${verdict(gate,decision)}
-    ${attention({focus:build.focus,ev,votes,dissent,failure})}
+    ${verdict(gate, decision)}
+    ${stage === 'human' && ev.fit === 'too-light' ? '<p><b>Decision needed</b> Request another check or accept the coverage gap?</p>' : ''}
+    ${attention({ focus: build.focus, ev, votes, dissent, failure })}
+    ${focusResults.length === 2 ? paragraph('Supplemental Chromium check', 'After Space, focus moved to ' + focusResults[0] + ' on the original and ' + focusResults[1] + ' on the candidate. Completion and reopening updated the candidate list.') : ''}
     ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : 'What changed'}</h2>` : ''}
-    ${paragraph('Intent',intent)}
-    ${paragraph('Criteria',criteria)}
-    ${paragraph('Cause',build.cause)}
-    ${build.note && (gate.answer || build.note!==task.title) ? `<p class="note">${h(build.note)}</p>` : ''}
-    ${verification(gate,images,s.base)}
+    ${paragraph('Intent', intent)}
+    ${criteria ? `<details><summary>Acceptance criteria</summary><p>${h(criteria)}</p></details>` : ''}
+    ${paragraph('Cause', build.cause)}
+    ${build.note && (gate.answer || build.note !== task.title) ? `<p class="note">${gate.answer ? '' : '<b>Change</b> '}${h(build.note)}</p>` : ''}
+    ${verification(gate, images, s.base)}
     ${changes(diff)}
-    ${votes.length ? `<details><summary>Agent recommendations</summary>
-      ${votes.map(v=>paragraph(`${v.name} · ${v.accept?'support':'object'}`,v.why)).join('')}
-    </details>` : ''}
+    ${
+      votes.length
+        ? `<details><summary>Agent recommendations</summary>
+      ${votes.map((v) => paragraph(`${v.name} · ${v.accept ? 'support' : 'object'}`, v.why)).join('')}
+    </details>`
+        : ''
+    }
     ${ev.fit ? `<details><summary>Evaluation <small>${h(ev.fit)}</small></summary><p>${h(ev.note)}</p></details>` : ''}
-    <details><summary>Human decision <small>${decision.signature?'Signed '+h(decision.action):'Unsigned'}</small></summary>
-      ${decision.signature?paragraph('Reason',decision.reason):'<p>No signed decision recorded.</p>'}
-      <p>${task.reviewerKey?'Reviewer key pinned.':'Handoff only. No reviewer key was pinned.'} ${dissent.length ? 'Dissent requires explicit override or rejection.' : ''} This snapshot cannot sign or release changes.</p>
+    <details><summary>Human decision <small>${decision.signature ? 'Signed ' + h(decision.action) : 'Unsigned'}</small></summary>
+      ${decision.signature ? paragraph('Reason', decision.reason) : '<p>No signed decision recorded.</p>'}
+      <p>${task.reviewerKey ? 'Reviewer key pinned.' : 'Handoff only. No reviewer key was pinned.'} ${dissent.length ? 'Dissent requires explicit override or rejection.' : ''} This snapshot cannot sign or release changes.</p>
     </details>
     ${history(s)}
   </main>
-  <footer class="spread">Handoff by Turnstone <a href="#">Back to top</a></footer></body></html>`
+  <footer class="spread">Handoff by Turnstone <a href="#">Back to top</a></footer></body></html>`.replace(
+    /^ +$/gm,
+    '',
+  )
 }
 
 const css = `
