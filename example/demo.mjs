@@ -6,7 +6,7 @@ mkdirSync('.runs',{recursive:true})
 mkdirSync('reports',{recursive:true})
 const root=mkdtempSync('.runs/demo-')
 const cases=[
- ['guide','Explain the filters','README.md','browser.','browser. Select Active to hide completed items.','The guide omits the filter.','Check the wording against the intended behavior.'],
+ ['guide','Explain the filters','README.md','browser.','browser. All shows every task. Active is intended to hide completed items, but currently shows them too.','The guide omits the filter.','Check the wording against the intended behavior.'],
  ['count','Simplify the remaining count','list.js','item.done === false','!item.done','The comparison repeats the boolean contract.','Do imported items always provide a boolean?'],
  ['title','Name the default list','list.js',"'Today'","'Studio tasks'",'Today implies a date filter that does not exist.','Look for a clear title without implying a due date.'],
  ['active','Keep completed tasks out of Active','list.js','return items\n','return active ? items.filter(item => !item.done) : items\n','The list ignored the selected filter. The counter was already correct.','When a task disappears, where does keyboard focus go?']
@@ -16,14 +16,14 @@ for(const [i,[id,title,file,from,to,cause,focus]] of cases.entries()){
  const dir=root+'/'+id,level=tiers[i]
  mkdirSync(dir)
  for(const name of ['base','work'])cpSync('example/todo',dir+'/'+name,{recursive:true})
- const task={title,minimum:level,intent:i===3?'Show only unfinished tasks in Active. Keep every task in All, in its original order.':title,demo:true}
+ const task={title,regression:i===3,expectedLabel:i===2?'Studio tasks':undefined,minimum:level,intent:i===3?'Show only unfinished tasks in Active. Keep every task in All, in its original order.':title,demo:true}
  writeFileSync(dir+'/task.json',JSON.stringify(task))
  function cli(cmd,args=[],data){
    execFileSync(process.execPath,['src/cli.mjs',cmd,dir,...args],{input:JSON.stringify(data)})
  }
  const json=name=>JSON.parse(readFileSync(dir+'/'+name+'.json'))
  const step=(role,note,fields)=>cli('record',[role],{note,...fields})
- cli('init',[dir+'/task.json'])
+ cli('init',[dir+'/task.json','example/adapter.mjs'])
  step('plan',cause,{level,criteria:task.intent})
  if(i)step('skeptic',focus,{accept:true})
  const path=dir+'/work/'+file
@@ -35,7 +35,7 @@ for(const [i,[id,title,file,from,to,cause,focus]] of cases.entries()){
  const votes=i===3?[
  {name:'Behavior',accept:true,why:'Only the two unfinished tasks remain in Active.'},
  {name:'Data',accept:true,why:'The filter returns a new list. All still has three tasks.'},
- {name:'Accessibility',accept:false,why:'Checking a task removes the focused checkbox. Test keyboard navigation before shipping.'}
+ {name:'Accessibility',accept:false,why:'Replacing the list may lose focus. Test keyboard navigation before shipping.'}
  ]:[{name:'Scope',accept:true,why:'The change stays within the requested scope.'}]
  step('review',focus,{candidate,votes})
  step('eval',i===3?'The regression check distinguishes the versions. It says nothing about focus.':'Narrow scope; no extra build requested.',{fit:i===3?'too-light':'appropriate',gap:i===3?'Focus after removal':'No browser coverage',next:i===3?'Add a keyboard-only completion scenario.':'Keep the same tier unless scope expands.'})
@@ -51,7 +51,7 @@ mkdirSync(control)
 for(const name of ['base','work'])cpSync('example/todo',control+'/'+name,{recursive:true})
 writeFileSync(control+'/work/README.md','Filter bug intentionally left in place.')
 const {start,record,check}=await import('../src/controller.mjs')
-const state=start({title:'Negative control',intent:'Active must hide completed tasks',minimum:'full'},control+'/base')
+const state=start({title:'Negative control',intent:'Active must hide completed tasks',minimum:'full',regression:true},control+'/base')
 record(state,'plan',{level:'full',criteria:state.task.intent,note:'Compare filter results'})
 record(state,'skeptic',{accept:true,note:'Reproduce first'})
 record(state,'build',{note:'Cosmetic change',cause:'Filter ignored',focus:'Active'})

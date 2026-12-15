@@ -1,13 +1,39 @@
-import {createHash,verify,randomUUID} from 'node:crypto'
+import {createHash,createPublicKey,verify,randomUUID} from 'node:crypto'
 import {readFileSync as read,readdirSync,lstatSync} from 'node:fs'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 
-export const tiers=['none','test-only','light','full']
+export const tiers=Object.freeze(['none','test-only','light','full'])
 const hash=x=>createHash('sha256').update(x).digest('hex')
+const highest=(...levels)=>tiers[Math.max(...levels.map(level=>tiers.indexOf(level)))]
 function required(...values){
   for(const v of values) assert(typeof v==='string' && v.trim(),'missing text')
+}
+function immutable(data){
+  // Clone before freezing so adapters can't change a shared model through aliases.
+  function freeze(x){
+    if(!x || typeof x!=='object' || Object.isFrozen(x)) return x
+    assert(Array.isArray(x)||Object.getPrototypeOf(x)===Object.prototype,'plain data required')
+    Object.freeze(x)
+    for(const value of Object.values(x)) freeze(value)
+    return x
+  }
+  return freeze(structuredClone(data))
+}
+function roster(names){
+  assert(Array.isArray(names)&&names.length,'reviewers required')
+  for(const name of names){
+    required(name)
+    assert.equal(name,name.trim(),'trim reviewer names')
+  }
+  assert.equal(new Set(names.map(name=>name.toLowerCase())).size,names.length,'duplicate reviewer')
+  return [...names].sort()
+}
+export function fingerprint(key){
+  const pub=key?.type==='public'?key:createPublicKey(key)
+  assert.equal(pub.asymmetricKeyType,'ed25519','Ed25519 public key required')
+  return hash(pub.export({type:'spki',format:'der'}))
 }
 export function snapshot(dir){
   const files={}
@@ -30,12 +56,24 @@ export function snapshot(dir){
 export function start(task,base){
   required(task.title,task.intent)
   assert(tiers.includes(task.minimum))
-  return {id:randomUUID(),task,base:snapshot(base).id,stage:'plan',events:[],plans:0,attempts:0,started:Date.now()}
+  for(const flag of ['regression','allowAnswer']){
+    if(flag in task) assert.equal(typeof task[flag],'boolean')
+  }
+  if(task.allowAnswer) assert(task.minimum==='none'&&!task.regression,'answer requires none')
+  if('expectedLabel' in task) required(task.expectedLabel)
+  if('reviewerKey' in task) assert.match(task.reviewerKey,/^[a-f0-9]{64}$/)
+  const reviewers='reviewers' in task?roster(task.reviewers):undefined
+  return {id:randomUUID(),task:immutable(task),reviewers,base:snapshot(base).id,stage:'plan',events:[],plans:0,attempts:0,started:Date.now()}
 }
 function move(s,to,data){
   const now=Date.now()
-  s.events.push({stage:s.stage,at:now,ms:now-(s.events.at(-1)?.at??s.started),...data})
+  s.events.push({stage:s.stage,attempt:s.attempts,candidate:s.candidate,at:now,ms:now-(s.events.at(-1)?.at??s.started),...data})
   s.stage=to
+}
+export function fail(s,message){
+  required(message)
+  assert(!['blocked','approved','rejected'].includes(s.stage),'terminal run')
+  move(s,'blocked',{error:message,infrastructure:true,diff:s.diff})
 }
 function retry(s){return s.attempts>=3?'blocked':'build'}
 export function record(s,role,d){
@@ -49,17 +87,24 @@ export function record(s,role,d){
     case 'plan':
       required(d.criteria,d.level)
       assert(tiers.includes(d.level))
-      s.level=tiers[Math.max(tiers.indexOf(d.level),tiers.indexOf(s.task.minimum))]
+      s.level=highest(d.level,s.task.minimum,s.task.regression?'full':'none')
       s.plans++
       move(s,s.level==='none'&&s.plans===1?'build':'skeptic',{...event,criteria:d.criteria,recommended:d.level,effective:s.level})
       break
     case 'skeptic':
       assert.equal(typeof d.accept,'boolean')
+      if(s.raised){
+        move(s,d.accept?'verify':retry(s),{...event,accept:d.accept,level:s.raised})
+        if(!d.accept) delete s.raised
+        break
+      }
       move(s,d.accept?'build':s.plans>=3?'blocked':'plan',{...event,accept:d.accept})
       break
     case 'build':
-      required(d.cause,d.focus)
+      if(!s.task.allowAnswer || s.level!=='none') required(d.cause,d.focus)
       s.attempts++
+      delete s.candidate
+      delete s.diff
       move(s,'verify',{...event,cause:d.cause,focus:d.focus})
       break
     case 'review':
@@ -69,7 +114,9 @@ export function record(s,role,d){
         required(name,why); assert.equal(typeof accept,'boolean')
         return {name,accept,why}
       })
-      assert.equal(new Set(votes.map(v=>v.name)).size,votes.length)
+      const names=roster(votes.map(v=>v.name))
+      s.reviewers??=names
+      assert.deepEqual(names,s.reviewers,'reviewer roster changed')
       move(s,votes.filter(v=>v.accept).length>votes.length/2?'eval':retry(s),{...event,votes,candidate:s.candidate})
       break
     case 'eval':
@@ -80,41 +127,69 @@ export function record(s,role,d){
     default: throw Error('not an agent stage')
   }
 }
-function pinned(s,base,work){
+export function assertPinned(s,base,work){
   assert.equal(snapshot(base).id,s.base,'base changed')
-  assert.equal(snapshot(work).id,s.candidate,'candidate changed')
+  if(s.candidate) assert.equal(snapshot(work).id,s.candidate,'candidate changed')
 }
 export function check(s,base,work,adapter){
   assert.equal(s.stage,'verify')
   const a=snapshot(base), b=snapshot(work)
   assert.equal(a.id,s.base,'base changed')
-  assert.notEqual(b.id,a.id,'empty change')
-  const diff=spawnSync('git',['diff','--no-index','--no-ext-diff','--no-textconv','--','base','work'],{cwd:join(work,'..'),encoding:'utf8'})
-  assert(diff.status===1 && diff.stdout,'expected sibling base and work')
+  if(s.candidate) assert.equal(b.id,s.candidate,'candidate changed')
+  const answer=b.id===a.id
+  assert(!answer || s.task.allowAnswer && s.level==='none','empty change')
   s.candidate=b.id
-  s.diff=diff.stdout
-  const changed=[...new Set([...Object.keys(a.files),...Object.keys(b.files)])].filter(k=>a.files[k]!==b.files[k])
-  const floor=adapter.minimum(changed)
+  if(answer) s.diff=''
+  else {
+    const cwd=resolve(work,'..')
+    assert(resolve(base)===join(cwd,'base')&&resolve(work)===join(cwd,'work'),'expected sibling base and work')
+    const diff=spawnSync('git',['diff','--no-index','--no-ext-diff','--no-textconv','--','base','work'],{cwd,encoding:'utf8'})
+    assert(!diff.error && diff.status===1 && diff.stdout,'cannot produce diff')
+    s.diff=diff.stdout
+  }
+  const changed=[...new Set([...Object.keys(a.files),...Object.keys(b.files)])]
+    .filter(k=>!Object.hasOwn(a.files,k)||!Object.hasOwn(b.files,k)||a.files[k]!==b.files[k])
+  const floor=answer?'none':adapter.minimum(Object.freeze(changed))
   assert(tiers.includes(floor))
-  const level=tiers[Math.max(tiers.indexOf(floor),tiers.indexOf(s.level),changed.every(k=>/\.md$/i.test(k))?0:1)]
-  const evidence=[],cache=new Map()
+  const level=highest(floor,s.level,changed.every(k=>/\.md$/i.test(k))?'none':'test-only')
+  const gate={level,diff:s.diff,answer}
+  if(answer) gate.response=s.events.findLast(e=>e.stage==='build').note
+  assertPinned(s,base,work)
+  if(s.events.some(e=>e.stage==='verify' && e.attempt!==s.attempts &&
+      e.candidate===b.id && e.response===gate.response)){
+    move(s,retry(s),{...gate,pass:false,builds:0,evidence:[],reason:'Candidate unchanged from a prior attempt'})
+    return
+  }
+  if(s.raised) assert.equal(s.raised,level,'risk floor changed')
+  else if(level!==s.level){
+    s.raised=level
+    move(s,'skeptic',{...gate,raised:true})
+    return
+  }
+  const evidence=[],cache=new Map(),task=immutable(s.task)
   function build(x){
-    if(!cache.has(x.id)) cache.set(x.id,adapter.build(Object.freeze(x.files)))
+    if(!cache.has(x.id)) cache.set(x.id,immutable(adapter.build(Object.freeze(x.files))))
     return cache.get(x.id)
   }
   function probe(x,key,want=true){
-    const result=adapter[key](build(x))
+    const result=adapter[key](build(x),task)
     assert.equal(typeof result.ok,'boolean')
     required(result.detail)
-    const artifact={source:x.id,key,observed:result.ok,expected:want,detail:result.detail,view:result.view??null}
-    evidence.push({...artifact,ref:hash(JSON.stringify(artifact)),pass:result.ok===want})
+    const artifact={source:x.id,key,observed:result.ok,expected:want,detail:result.detail,view:immutable(result.view??null)}
+    if(!want) artifact.reproduced=result.reproduced===true
+    const pass=result.ok===want && (want || artifact.reproduced)
+    evidence.push({...artifact,ref:hash(JSON.stringify(artifact)),pass})
   }
   if(level!=='none') probe(b,'test')
   if(['light','full'].includes(level)) probe(b,'smoke')
-  if(level==='full'){probe(a,'regression',false);probe(b,'regression')}
-  pinned(s,base,work)
+  if(level==='full'){
+    if(task.regression){probe(a,'regression',false);probe(b,'regression')}
+    else probe(b,'acceptance')
+  }
+  assertPinned(s,base,work)
+  delete s.raised
   const pass=evidence.every(x=>x.pass)
-  move(s,pass?'review':retry(s),{level,pass,builds:cache.size,candidate:b.id,evidence})
+  move(s,pass?'review':retry(s),{...gate,pass,builds:cache.size,evidence})
 }
 export function metrics(s){
   const checks=s.events.filter(e=>e.evidence),agents=s.events.filter(e=>'tokens' in e)
@@ -126,12 +201,18 @@ export function challenge(s,action,reason){
   assert.equal(s.stage,'human')
   assert(['approve','reject','override'].includes(action))
   required(reason)
-  const dissent=s.events.findLast(e=>e.votes).votes.some(v=>!v.accept)
+  assert(s.task.reviewerKey,'reviewerKey must be pinned at init')
+  const current=e=>e.attempt===s.attempts && e.candidate===s.candidate
+  const review=s.events.findLast(e=>current(e)&&e.votes)
+  const gate=s.events.findLast(e=>current(e)&&e.pass)
+  assert(gate && review,'missing verification or review')
+  const dissent=review.votes.some(v=>!v.accept)
   assert(action==='reject'||action===(dissent?'override':'approve'),'acknowledge minority view')
-  return Buffer.from(JSON.stringify({run:s.id,candidate:s.candidate,record:hash(JSON.stringify(s)),action,reason}))
+  return Buffer.from(JSON.stringify({run:s.id,candidate:s.candidate,answer:gate.response,record:hash(JSON.stringify(s)),action,reason}))
 }
 export function decide(s,base,work,publicKey,action,reason,signature){
-  pinned(s,base,work)
+  assertPinned(s,base,work)
+  assert.equal(fingerprint(publicKey),s.task.reviewerKey,'untrusted reviewer key')
   const msg=challenge(s,action,reason)
   assert(verify(null,msg,publicKey,signature),'bad signature')
   move(s,action==='reject'?'rejected':'approved',{action,reason,signature:signature.toString('base64'),payload:msg.toString()})
