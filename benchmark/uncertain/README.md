@@ -47,7 +47,7 @@ Each arm passed 12 of 12 frozen checks. Dynamic routing used 52% less summed tim
 | C | 1,134,968 | 823,420 | 9,268 |
 | D | 537,507 | 385,871 | 4,454 |
 
-After the runs we corrected how stale clearance is recorded and clarified the next step in the handoff. The benchmark checks and route thresholds are unchanged.
+After the runs we corrected how stale clearance is recorded and clarified the next step in the handoff. The benchmark checks and route thresholds are unchanged. A later release also skips the separate evaluation when a dynamic review agrees on the first pass. The attention case on D would now take two calls. These timings predate that.
 
 ### What changed the decision
 
@@ -57,4 +57,4 @@ The reporting task is the counterexample to automatic clearance. The independent
 
 C's final candidate rejected new undated refunds and kept the reports running. It silently omitted undated records. Review blocked the change after three attempts because incomplete totals could look authoritative and changing payment input requirements could break callers. Passing the frozen checks did not resolve either concern.
 
-For the next comparison, settle the treatment of unallocated refunds with Finance. Add the replay as a permanent check in a new suite. Until the rule is explicit, request review on changes to financial reporting even if the diff touches only the expected files. The measured adapter remains unchanged for reproduction.
+For the next comparison, settle the treatment of unallocated refunds with Finance. Add the replay as a permanent check in a new suite. Until the rule is explicit, request review on changes to financial reporting even if the diff touches only the expected files. The measured adapter remains unchanged for reproduction. [The undated refund suite](../undated/README.md) implements these steps with a proposed rule.

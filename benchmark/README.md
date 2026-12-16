@@ -86,4 +86,6 @@ A is direct execution. B runs Handoff. Repeat with count, title and active. Alte
 
 ## Human evaluation
 
+[The study kit](../study/README.md) prepares sessions and scores answers following this protocol.
+
 Randomize which format each reviewer sees first. Give each reviewer one version of each task and balance formats across reviewers. Hide the arm names. Ask for the intent, actual change, strongest evidence, missing check and a release decision. Record time to answer, accuracy against a prewritten key and confidence from 1 to 5. Count confident wrong answers separately. Compare matched tasks and collect reasons for disagreements before proposing policy changes.
