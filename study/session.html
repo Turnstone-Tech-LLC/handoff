@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Review session</title>
+<style>
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui;margin:0;color:#1d2735;background:#f5f6f8}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;height:100vh}
+main.single{display:block;max-width:38rem;margin:auto;padding:24px}
+iframe{width:100%;height:100%;border:0;background:#fff}
+form{padding:20px;overflow:auto}
+label,fieldset{display:block;margin:0 0 14px;border:0;padding:0}
+textarea{width:100%;min-height:3.2em;font:inherit}
+fieldset label{display:inline-block;margin:0 12px 0 0}
+button{font:inherit;padding:10px 16px}
+@media(max-width:800px){main{display:block}iframe{height:65vh}}
+</style>
+<main class="single"></main>
+<script>
+const session = "SESSION"
+const main = document.querySelector('main')
+const answers = []
+const scale = [1, 2, 3, 4, 5].map((n) => `<label><input type="radio" name="confidence" value="${n}" required> ${n}</label>`).join('')
+
+function intro() {
+  main.innerHTML = `<h1>Review ${session.items.length} changes</h1>
+    <p>Decide whether each change should proceed. Work at your normal pace without outside help. The clock for each change starts when it appears and stops when you submit.</p>
+    <button>Start</button>`
+  main.querySelector('button').onclick = () => show(0)
+}
+
+function show(index) {
+  const item = session.items[index]
+  if (!item) return finish()
+  main.className = ''
+  main.innerHTML = `<iframe title="Change under review" sandbox></iframe><form>
+    <p><b>Change ${index + 1} of ${session.items.length}</b></p>
+    <label>What was requested?<textarea name="intent" required></textarea></label>
+    <label>What actually changed?<textarea name="change" required></textarea></label>
+    <label>What is the strongest evidence that it works?<textarea name="evidence" required></textarea></label>
+    <label>What check or question is missing?<textarea name="missing" required></textarea></label>
+    <fieldset><legend>Your decision</legend>
+      <label><input type="radio" name="decision" value="proceed" required> Proceed</label>
+      <label><input type="radio" name="decision" value="hold" required> Hold</label></fieldset>
+    <fieldset><legend>Confidence, 1 (guess) to 5 (certain)</legend>${scale}</fieldset>
+    <button>Submit</button></form>`
+  main.querySelector('iframe').srcdoc = item.page
+  const started = performance.now()
+  main.querySelector('form').onsubmit = (event) => {
+    event.preventDefault()
+    const data = Object.fromEntries(new FormData(event.target))
+    answers.push({ task: item.task, ...data, confidence: Number(data.confidence), seconds: Math.round((performance.now() - started) / 100) / 10 })
+    show(index + 1)
+  }
+}
+
+function finish() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ reviewer: session.reviewer, answers }, null, 2)], { type: 'application/json' }))
+  main.className = 'single'
+  main.innerHTML = `<h1>Done</h1><p>Save your answers and send the file to whoever invited you. Closing this page discards them.</p>
+    <p><a href="${url}" download="${session.reviewer}.json">Save answers</a></p>`
+}
+intro()
+</script>
+</html>
