@@ -7,9 +7,10 @@ import { start, snapshot } from '../src/controller.mjs'
 import { drive } from '../src/drive.mjs'
 import { digest, save, evaluation } from '../src/session.mjs'
 
-const ambiguous = ['morning', 'packing', 'priority']
+const ambiguous = ['morning', 'packing', 'priority', 'undated']
 const fulfillment = ['refund', 'split', 'report']
 const kinds = {
+  undated: 'regression',
   morning: 'regression',
   packing: 'feature',
   priority: 'feature',
@@ -24,6 +25,10 @@ const kinds = {
 }
 const tasks = {
   morning: [
+    'Make the daily numbers trustworthy for the morning team.',
+    { minimum: 'full', regression: true },
+  ],
+  undated: [
     'Make the daily numbers trustworthy for the morning team.',
     { minimum: 'full', regression: true },
   ],
@@ -57,11 +62,13 @@ if (
   (group === 'D' && !ambiguous.includes(id))
 )
   throw Error(
-    'Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking|refund|split|report|morning|packing|priority A|B|C|D',
+    'Usage: node benchmark/run.mjs EXECUTABLE MODEL SERIES guide|count|title|active|booking|refund|split|report|morning|packing|priority|undated A|B|C|D',
   )
 const [request, policy] = tasks[id]
 const uncertain = ambiguous.includes(id)
 const scenario = id === 'morning' ? 'report' : id
+// The undated suite reuses the order service and replaces its notes with a settled refund rule.
+const suite = id === 'undated' ? 'benchmark/undated' : 'benchmark/uncertain'
 const dispatch = fulfillment.includes(id)
 const root = resolve('.runs', series),
   dir = resolve(root, id + '-' + group)
@@ -81,9 +88,10 @@ for (const path of [base, work])
     path,
     { recursive: true },
   )
+if (id === 'undated') for (const path of [base, work]) cpSync(suite + '/notes.md', path + '/README.md')
 const calls = [],
   adapter = uncertain
-    ? 'benchmark/uncertain/adapter.mjs'
+    ? suite + '/adapter.mjs'
     : dispatch
       ? 'benchmark/fulfillment/adapter.mjs'
       : id === 'booking'
@@ -124,7 +132,7 @@ const wallMs = Math.round(performance.now() - began)
 const sum = (k) =>
   calls.length && calls.every((c) => Number.isFinite(c[k])) ? calls.reduce((v, c) => v + c[k], 0) : null
 const result = uncertain
-  ? (await import('./uncertain/judge.mjs')).judge(work, scenario)
+  ? (await import('../' + suite + '/judge.mjs')).judge(work, scenario)
   : dispatch
     ? (await import('./fulfillment/judge.mjs')).judge(work, id)
     : id === 'booking'
@@ -141,7 +149,7 @@ const record = {
   candidate: snapshot(work).id,
   evaluator: digest(
     uncertain
-      ? 'benchmark/uncertain/judge.mjs'
+      ? suite + '/judge.mjs'
       : dispatch
         ? 'benchmark/fulfillment/judge.mjs'
         : 'benchmark/evaluate.mjs',

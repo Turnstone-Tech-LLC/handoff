@@ -72,9 +72,9 @@ Start with [a manual run](AGENTS.md), wire the [adapter](example/adapter.mjs) to
 
 ## What did the experiment show?
 
-[Compare the three routes on ambiguous requests](benchmark/uncertain/README.md). In the [earlier order service trial](benchmark/fulfillment/README.md), both arms passed all functional checks and direct execution caught one more injected fault.
+[Compare the three routes on ambiguous requests](benchmark/uncertain/README.md). Dynamic routing cleared one report change that crashed on an undated refund. [A new suite](benchmark/undated/README.md) catches it. In the [earlier order service trial](benchmark/fulfillment/README.md), both arms passed all functional checks and direct execution caught one more injected fault.
 
-Across five small requests, adaptive Handoff used 12 agent calls versus 26 for the previous workflow. It took 44% less total elapsed time, yet still took 53% longer than direct execution. One refactor passed the checks and stalled in review. [See why and repeat the comparison](benchmark/ADAPTIVE.md). We have yet to measure whether reviewers save time or make better decisions.
+Across five small requests, adaptive Handoff used 12 agent calls versus 26 for the previous workflow. It took 44% less total elapsed time, yet still took 53% longer than direct execution. One refactor passed the checks and stalled in review. [See why and repeat the comparison](benchmark/ADAPTIVE.md). We have yet to measure whether reviewers save time or make better decisions. [The human study](study/README.md) is ready to run.
 
 ## License
 

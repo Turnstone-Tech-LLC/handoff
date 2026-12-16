@@ -138,6 +138,38 @@ for (const kind of ['critical', 'architecture']) {
     assert.equal(s.stage, 'eval')
   })
 }
+for (const [accepts, stage] of [
+  [[true, true], 'human'],
+  [[true, true, false], 'eval'],
+]) {
+  test('dynamic review with votes ' + accepts + ' continues to ' + stage, (t) => {
+    const { s, adapter, submit } = fixture(t)
+    adapter.reviewReason = () => 'Public API'
+    submit()
+    record(s, 'review', {
+      note: 'Checked sum',
+      candidate: s.candidate,
+      votes: accepts.map((accept, i) => ({ name: 'Reviewer ' + i, accept, why: 'Compared results' })),
+    })
+    assert.equal(s.stage, stage)
+    if (stage === 'human') assert.equal(s.events.at(-1).source, 'controller')
+  })
+}
+
+test('dynamic review after rework still gets a separate evaluation', (t) => {
+  const { s, adapter, submit } = fixture(t)
+  adapter.test = () => ({ ok: false, detail: 'Wrong result' })
+  submit('export const sum = (a, b) => a - b')
+  adapter.test = pass
+  submit()
+  record(s, 'review', {
+    note: 'Checked sum',
+    candidate: s.candidate,
+    votes: [{ name: 'Behavior', accept: true, why: 'Same results' }],
+  })
+  assert.equal(s.stage, 'eval')
+})
+
 test('a malformed or stale scope clearance blocks the run', (t) => {
   for (const stale of [true, false]) {
     const { s, adapter, submit, edit } = fixture(t)
