@@ -33,14 +33,21 @@ export async function drive(s, dir, adapter, invoke) {
         }
         if (role === 'skeptic')
           Object.assign(context, { level: s.raised || s.level, diff: s.raised ? s.diff : undefined })
-        if (role === 'build') context.feedback = last?.stage === 'plan' ? undefined : last
+        if (role === 'build') {
+          context.feedback = last?.stage === 'plan' ? undefined : last
+          if (s.task.allowKeep) {
+            context.allowKeep = true
+            context.format += ', keep (boolean, true only to recommend leaving every file unchanged)'
+          }
+        }
         if (role === 'review' || role === 'eval') {
           context.diff = s.diff
           const gate = s.events.findLast((e) => e.evidence)
           context.evidence = gate.evidence
           context.level = gate.level
           if (gate.reviewReason) context.reviewReason = gate.reviewReason
-          if (gate.answer) context.answer = s.events.findLast((e) => e.stage === 'build').note
+          if (gate.keep) context.keep = true
+          if (gate.answer || gate.keep) context.answer = s.events.findLast((e) => e.stage === 'build').note
         }
         if (role === 'eval') {
           context.history = s.events.map(({ diff, evidence, ...event }) => ({

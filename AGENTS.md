@@ -26,16 +26,20 @@ node src/cli.mjs next "$R"
 
 - `accept` uses the recommendation. `discuss` records a question and leaves the run paused. `stop` closes it as blocked. Only `adjust` accepts changes to `effort`, `level`, `skeptic` or `review`. Mandatory floors, required reviews and protected panels remain in force.
 - `guided` pauses every time. `adaptive` pauses on `architecture` and `critical` tasks. `autonomous` selects the policy recommendation even for those tasks and retains their checks. Records distinguish policy choices from operator input. A trusted operator controls the CLI. A choice is neither authenticated identity nor approval.
-- Use `explain` with `allowAnswer:true` and `minimum:"none"` for an answer. An edit restores review. Other kinds are `feature` (LIGHT by default), `refactor`, `visual`, `regression` (requires `regression:true`), `architecture` and `critical`. A FULL regression requires exact reproduction. Set `regression:true` alongside a critical kind for a high-risk bug. Higher adapter floors trigger skepticism before probes.
+- Use `explain` with `allowAnswer:true` and `minimum:"none"` for an answer. An edit restores review. Use `refactor` with `allowKeep:true` to let the implementer [recommend leaving clear code alone](#leaving-code-alone). Other kinds are `feature` (LIGHT by default), `refactor`, `visual`, `regression` (requires `regression:true`), `architecture` and `critical`. A FULL regression requires exact reproduction. Set `regression:true` alongside a critical kind for a high-risk bug. Higher adapter floors trigger skepticism before probes.
 - An optional `models` object maps low, medium and high effort to installed model names. The example launcher uses the selected name or AGENT_MODEL. A custom launcher receives `invoke(context, workDirectory, measure, selection)`. Use `measure({model, effort, input, output, cached})` for provider usage, including failed calls when available. Omit unknown values. The driver times each call. A model name records what was requested, not proof of provider execution.
 
 ### Dynamic review
 
 Set `mode` to `dynamic` for conditional review. For example, use `{"mode":"dynamic","kind":"feature","minimum":"full"}` alongside the title and intent. For critical or architectural work, an operator must choose a route before planning. A pinned key or explicit reviewer list always preserves review.
 
-The trusted adapter may implement a synchronous `reviewReason(changedPaths, task, candidateFiles)`. Return exactly `null` to clear a first-pass edit for unsigned handoff, or a nonempty reason to dispatch a reviewer. The adapter is part of the trust boundary. Keep its checks and routing rules outside the editable tree. Consider changes to tests, shared interfaces, unresolved product choices and the limits of your checks. A path allowlist alone cannot establish correctness.
+The trusted adapter may implement a synchronous `reviewReason(changedPaths, task, candidateFiles)`. Return exactly `null` to clear a first-pass edit for unsigned handoff, or a nonempty reason to dispatch a reviewer. The adapter is part of the trust boundary. Keep its checks and routing rules outside the editable tree. Consider changes to tests, shared interfaces, unresolved product choices and the limits of your checks. A path allowlist alone cannot establish correctness. For example, [always request review for financial reporting](benchmark/undated/adapter.mjs).
 
-Missing hooks require review. Invalid responses and exceptions block execution. A failed check returns to implementation within the attempt limit. Review remains mandatory after rework or a higher verification tier. An edit to an answer-only request also restores review. See `verification[].reviewReason` and `verification[].route` in eval.json for successful dynamic edit decisions. Skipped independent assessment stays unknown. The controller cannot decide an unresolved product rule for you.
+Missing hooks require review. Invalid responses and exceptions block execution. A failed check returns to implementation within the attempt limit. Review remains mandatory after rework or a higher verification tier. An edit to an answer-only request also restores review. A unanimous first-pass review at the selected tier goes straight to the human handoff, as it does in adaptive mode. Dissent, rework and escalation keep a separate evaluation. See `verification[].reviewReason` and `verification[].route` in eval.json for successful dynamic edit decisions. Skipped independent assessment stays unknown. The controller cannot decide an unresolved product rule for you.
+
+### Leaving code alone
+
+Set `allowKeep:true` on a `refactor` when the existing code may already be the best answer. The implementer can leave every file unchanged and return `keep:true` with the reason as its note. No checks run because nothing changed. An independent reviewer always assesses the recommendation, including in dynamic mode. A rejected recommendation needs an edit or a new argument. An empty submission without `keep` still fails, and so does `keep` alongside an edit.
 
 ### Review recurring costs
 
@@ -64,9 +68,9 @@ A trusted operator owns the CLI. Follow the returned stage. For agent stages pip
 | --- | --- |
 | plan | Collect note, criteria and level. Levels are none, test-only, light and full. |
 | skeptic | Collect note and boolean accept. Check scope and criteria. If actual risk rose, inspect the proposed diff as well. |
-| build | Let the implementer change only work/. Collect note, cause and focus. Give it the latest failed checks or objections on retry. |
+| build | Let the implementer change only work/. Collect note, cause and focus, plus boolean keep when allowKeep is set. Give it the latest failed checks or objections on retry. |
 | verify | Run `node src/cli.mjs verify "$R" example/adapter.mjs`. |
-| review | Give each reviewer the original request, criteria, evidence and diff or answer. Submit note, exact candidate from next, latest.attempt as attempt for an answer, and votes, each with name, boolean accept and why. |
+| review | Give each reviewer the original request, criteria, evidence and diff or answer. Submit note, exact candidate from next, latest.attempt as attempt for an answer or keep recommendation, and votes, each with name, boolean accept and why. |
 | eval | Collect note, fit (appropriate, too-light, too-heavy or unknown), gap and next. Identify wasted work, uncertainty and a future test. |
 | human | Stop. Give the reviewer review.html and eval.json. |
 | blocked, rejected, approved | Stop. Keep the record. Start fresh after correcting a blocked run. |

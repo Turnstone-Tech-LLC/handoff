@@ -17,8 +17,8 @@ const fields = {
   },
 }
 
-export function responseSchema(role) {
-  const spec = fields[role]
+export function responseSchema(role, { allowKeep } = {}) {
+  const spec = role === 'build' && allowKeep ? { ...fields.build, keep: 'boolean' } : fields[role]
   return {
     type: 'object',
     additionalProperties: false,
@@ -54,6 +54,9 @@ export function transport(command, model, deadline, calls, effort = 'medium') {
               'Independently assess the result against the request. Flag unrelated additions. Explain material objections and distinguish optional improvements.',
             eval: 'Assess verification fit, unnecessary work, missing evidence and a future check.',
           }[role] +
+          (role === 'review' && context.keep
+            ? ' The implementer changed nothing and recommends keeping the code. Accept only if that is the best response to the request.'
+            : '') +
           '\nReturn just one flat JSON object. Use nonempty strings except where marked. Keys: ' +
           context.format +
           '\n' +
@@ -83,7 +86,7 @@ export function transport(command, model, deadline, calls, effort = 'medium') {
     try {
       if (role !== 'direct') {
         const schema = scratch + '/response.json'
-        writeFileSync(schema, JSON.stringify(responseSchema(role)))
+        writeFileSync(schema, JSON.stringify(responseSchema(role, context)))
         args.splice(-1, 0, '--output-schema', schema)
       }
       proc = spawnSync(command, args, {

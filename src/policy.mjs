@@ -19,6 +19,7 @@ export function recommend(task, adjustments = {}) {
   assert(typeof task.kind === 'string' && Object.hasOwn(defaults, task.kind), 'invalid kind')
   if (task.kind === 'regression') assert(task.regression, 'regression requires regression: true')
   if (task.allowAnswer) assert(task.kind === 'explain', 'answers require explain')
+  if (task.allowKeep) assert(task.kind === 'refactor', 'keep requires refactor')
   if ('models' in task) {
     assert(task.models && !Array.isArray(task.models) && typeof task.models === 'object', 'invalid models')
     for (const [key, name] of Object.entries(task.models))

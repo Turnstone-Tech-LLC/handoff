@@ -22,7 +22,7 @@ The previous filter explanation was inconclusive under the wording heuristic. Al
 
 Almost all measured time was inside agent invocations, including startup and tool use. Skipping separate planning, challenge and evaluation calls on routine changes is a plausible source of savings. We held effort fixed, so these runs say nothing about the benefit of cheaper models or lower effort.
 
-The adaptive count task alone consumed 48% of adaptive elapsed time. A reviewer found the proposed reducer harder to understand. The next attempt restored the original expression. The final attempt shortened the predicate and passed the boolean examples, but changed how missing values were counted. Review blocked it. A useful next experiment would allow an explicit, reviewed recommendation to leave clear code alone. First decide whether missing values are valid and add a case if they are. Keep the original scores.
+The adaptive count task alone consumed 48% of adaptive elapsed time. A reviewer found the proposed reducer harder to understand. The next attempt restored the original expression. The final attempt shortened the predicate and passed the boolean examples, but changed how missing values were counted. Review blocked it. A useful next experiment would allow an explicit, reviewed recommendation to leave clear code alone. First decide whether missing values are valid and add a case if they are. Keep the original scores. The [allowKeep option](../AGENTS.md#leaving-code-alone) now supports this. It has not been tried in a live comparison.
 
 ## Repeat the comparison
 

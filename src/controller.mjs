@@ -60,7 +60,7 @@ export function snapshot(dir) {
 export function start(task, base) {
   required(task.title, task.intent)
   assert(tiers.includes(task.minimum))
-  for (const flag of ['regression', 'allowAnswer']) {
+  for (const flag of ['regression', 'allowAnswer', 'allowKeep']) {
     if (flag in task) assert.equal(typeof task[flag], 'boolean')
   }
   if ('presetCriteria' in task) {
@@ -68,6 +68,7 @@ export function start(task, base) {
     assert(['none', 'test-only'].includes(task.minimum) && !task.regression, 'preset requires low risk')
   }
   if (task.allowAnswer) assert(task.minimum === 'none' && !task.regression, 'answer requires none')
+  if (task.allowKeep) assert.equal(task.kind, 'refactor', 'keep requires refactor')
   if ('expectedLabel' in task) required(task.expectedLabel)
   if ('reviewerKey' in task) assert.match(task.reviewerKey, /^[a-f0-9]{64}$/)
   const reviewers = 'reviewers' in task ? roster(task.reviewers) : undefined
@@ -200,14 +201,19 @@ export function record(s, role, d) {
       break
     case 'build':
       if (!s.task.allowAnswer || s.level !== 'none') required(d.cause, d.focus)
+      if ('keep' in d) {
+        assert.equal(typeof d.keep, 'boolean')
+        assert(!d.keep || s.task.allowKeep, 'keep not allowed for this task')
+      }
       s.attempts++
       delete s.candidate
       delete s.diff
-      move(s, 'verify', { ...event, cause: d.cause, focus: d.focus })
+      move(s, 'verify', { ...event, cause: d.cause, focus: d.focus, ...(d.keep ? { keep: true } : {}) })
       break
     case 'review':
       assert.equal(d.candidate, s.candidate)
-      if (s.events.at(-1).answer) assert.equal(d.attempt, s.attempts, 'answer attempt changed')
+      if (s.events.at(-1).answer || s.events.at(-1).keep)
+        assert.equal(d.attempt, s.attempts, 'answer attempt changed')
       assert(Array.isArray(d.votes) && d.votes.length)
       const votes = d.votes.map(({ name, accept, why }) => {
         required(name, why)
@@ -226,7 +232,8 @@ export function record(s, role, d) {
       if (
         s.stage === 'eval' &&
         (s.selection
-          ? s.selection.roles.includes('review') && !s.selection.roles.includes('eval')
+          ? (s.selection.roles.includes('review') || (s.task.mode === 'dynamic' && !s.task.allowAnswer)) &&
+            !s.selection.roles.includes('eval')
           : s.events[0]?.source === 'intake' && s.events[0].criteria === s.task.presetCriteria) &&
         s.plans === 1 &&
         s.attempts === 1 &&
@@ -261,19 +268,21 @@ export function check(s, base, work, adapter) {
     b = snapshot(work)
   assert.equal(a.id, s.base, 'base changed')
   if (s.candidate) assert.equal(b.id, s.candidate, 'candidate changed')
-  const answer = b.id === a.id
-  if (answer && !(s.task.allowAnswer && s.level === 'none')) {
-    move(s, retry(s), {
-      level: s.level,
-      pass: false,
-      builds: 0,
-      evidence: [],
-      reason: 'No change submitted. Address the request or explain a blocker.',
-    })
-    return
-  }
+  const unchanged = b.id === a.id
+  const submission = s.events.findLast((e) => e.stage === 'build')
+  const keep = unchanged && submission.keep === true
+  const answer = unchanged && !keep
+  const reject = (reason) =>
+    move(s, retry(s), { level: s.level, pass: false, builds: 0, evidence: [], reason })
+  if (submission.keep && !unchanged)
+    return reject('A recommendation to keep the code must leave every file unchanged.')
+  if (answer && !(s.task.allowAnswer && s.level === 'none'))
+    return reject(
+      'No change submitted. Address the request or explain a blocker.' +
+        (s.task.allowKeep ? ' Set keep to true to recommend leaving the code as it is.' : ''),
+    )
   s.candidate = b.id
-  if (answer) s.diff = ''
+  if (unchanged) s.diff = ''
   else {
     const cwd = resolve(work, '..')
     assert(
@@ -291,11 +300,11 @@ export function check(s, base, work, adapter) {
   const changed = [...new Set([...Object.keys(a.files), ...Object.keys(b.files)])].filter(
     (k) => !Object.hasOwn(a.files, k) || !Object.hasOwn(b.files, k) || a.files[k] !== b.files[k],
   )
-  const floor = answer ? 'none' : adapter.minimum(Object.freeze(changed))
+  const floor = unchanged ? 'none' : adapter.minimum(Object.freeze(changed))
   assert(tiers.includes(floor))
   const level = highest(floor, s.level, changed.every((k) => /\.md$/i.test(k)) ? 'none' : 'test-only')
-  const gate = { level, diff: s.diff, answer }
-  if (answer) gate.response = s.events.findLast((e) => e.stage === 'build').note
+  const gate = { level, diff: s.diff, answer, ...(keep ? { keep } : {}) }
+  if (unchanged) gate.response = submission.note
   assertPinned(s, base, work)
   if (
     s.events.some(
@@ -313,6 +322,13 @@ export function check(s, base, work, adapter) {
       evidence: [],
       reason: 'Candidate unchanged from a prior attempt',
     })
+    return
+  }
+  // Nothing changed, so there is nothing to probe. The recommendation itself always needs a reviewer.
+  if (keep) {
+    if (s.task.mode === 'dynamic')
+      Object.assign(gate, { reviewReason: 'Keeping the code as it is needs independent review.', route: 'review' })
+    move(s, 'review', { ...gate, pass: true, builds: 0, evidence: [] })
     return
   }
   if (s.raised) assert.equal(s.raised, level, 'risk floor changed')

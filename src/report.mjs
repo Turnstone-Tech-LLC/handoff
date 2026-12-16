@@ -62,6 +62,7 @@ function verdict(gate, decision) {
   if (decision.signature) return paragraph(`Signed ${decision.action}.`, decision.reason)
   if (!gate.pass) return ''
   const checks = gate.evidence ?? []
+  if (gate.keep) return '<p>No files changed, so no checks ran.</p>'
   if (!checks.length) return '<p>No checks required at this level.</p>'
   const reproduced = checks.some((e) => e.key === 'regression' && !e.expected && e.pass)
   return `<p class="passed">✓ ${checks.length} ${checks.length === 1 ? 'check met' : 'checks met'} expectations${reproduced ? ' · Bug reproduced on the original' : ''}</p>`
@@ -76,7 +77,7 @@ const coverage = (fit) =>
     unknown: 'Coverage unknown',
   })[fit] ?? 'Unassessed'
 
-function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pinned, answer }) {
+function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pinned, answer, keep }) {
   const pending = stage === 'human'
   if (!pending && !failure && !focus && !votes.length) return ''
   const lost = focusResults.length === 2 && focusResults.every((tag) => tag === 'BODY')
@@ -86,9 +87,11 @@ function attention({ focus, ev, votes, dissent, failure, stage, focusResults, pi
       ? 'Request another check or accept the gap?'
       : dissent.length
         ? 'How should the objection be resolved?'
-        : answer
-          ? 'Does the answer address the request?'
-          : 'Is the evidence sufficient to proceed?'
+        : keep
+          ? 'Should the code stay as it is?'
+          : answer
+            ? 'Does the answer address the request?'
+            : 'Is the evidence sufficient to proceed?'
   const observation =
     focusResults.length !== 2
       ? ''
@@ -347,7 +350,7 @@ export function render(s, images = [], focusResults = []) {
   const blocked = stage === 'blocked'
   const intent = task.intent !== task.title ? task.intent : ''
   const criteria = [task.intent, task.title].includes(plan.criteria) ? '' : plan.criteria
-  const diff = gate.answer ? '' : (gate.diff ?? (gate.candidate ? s.diff : ''))
+  const diff = gate.answer || gate.keep ? '' : (gate.diff ?? (gate.candidate ? s.diff : ''))
   const status = `<div class="spread status"><b class="${['blocked', 'rejected'].includes(stage) ? 'failure' : ''}">${h(stageNames[stage] ?? stage)}</b>
       <small>${s.selection || s.level ? 'Verification' : 'Minimum'} · ${h(gate.level ?? s.level ?? s.selection?.level ?? task.minimum)}${gate.candidate ? ' · ' + short(gate.candidate) : ''}</small>
     </div>
@@ -361,12 +364,12 @@ export function render(s, images = [], focusResults = []) {
     ${gate.reviewReason ? paragraph('Review route', gate.reviewReason) : ''}
     ${blocked ? blockedSummary(latest, gate, failure, start < 0) : verdict(gate, decision)}
     ${s.selection ? `<small>First pass · ${h(s.selection.effort)} effort · ${count(s.selection.calls, 'call')} planned${s.calls?.length ? ' · ' + count(s.calls.length, 'call') + ' recorded' : ''}</small>` : ''}
-    ${attention({ focus: build.focus, ev, votes, dissent, failure: blocked ? '' : failure, stage, focusResults, pinned: task.reviewerKey, answer: gate.answer })}
-    ${build.note ? `<h2>${gate.answer ? 'Proposed answer' : gate.pass ? 'What changed' : 'Implementation notes'}</h2>` : ''}
+    ${attention({ focus: build.focus, ev, votes, dissent, failure: blocked ? '' : failure, stage, focusResults, pinned: task.reviewerKey, answer: gate.answer, keep: gate.keep })}
+    ${build.note ? `<h2>${gate.keep ? 'Recommendation · leave the code as it is' : gate.answer ? 'Proposed answer' : gate.pass ? 'What changed' : 'Implementation notes'}</h2>` : ''}
     ${paragraph('Intent', intent)}
     ${criteria ? `<details><summary>Acceptance criteria</summary><p>${h(criteria)}</p></details>` : ''}
     ${paragraph('Cause', build.cause)}
-    ${build.note && (gate.answer || build.note !== task.title) ? `<p class="note">${gate.answer || !gate.pass ? '' : '<b>Change</b> '}${h(build.note)}</p>` : ''}
+    ${build.note && (gate.answer || build.note !== task.title) ? `<p class="note">${gate.answer || gate.keep || !gate.pass ? '' : '<b>Change</b> '}${h(build.note)}</p>` : ''}
     ${focusResults.length === 2 ? '<p><b>Browser check</b> Completing and reopening a task updated the candidate list.</p>' : ''}
     ${verification(gate, images, s.base, blocked)}
     ${changes(diff)}
